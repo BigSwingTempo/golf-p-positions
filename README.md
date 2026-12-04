@@ -4,7 +4,25 @@
 
 Turn a short golf swing video into ten consistent, enhanced P-position photos and a labeled, vertical collage. The skill uses a multimodal agent to identify the swing checkpoints and conventional software to extract and process the original frames. No generative swing imagery or custom golf-specific ML model is required.
 
-## Quick start: ChatGPT on iPhone or Android
+## Choose how you want to use it
+
+There are two ways to run this workflow. **You only need to choose one.**
+
+| | Method 1: ChatGPT mobile | Method 2: Codex on a computer |
+|---|---|---|
+| Best for | Golfers who want to try it quickly | Developers or users who want a reusable skill |
+| Setup | Upload a video and copy a prompt | Install the skill and its dependencies |
+| Processing | ChatGPT's available code-execution environment | Codex's development environment |
+| Programming experience | Not required | Basic command-line familiarity helpful |
+
+- **[Method 1 — Quick start on your phone](#method-1-quick-start-on-your-phone)** — iPhone or Android.
+- **[Method 2 — Install and run with Codex on your computer](#method-2-install-and-run-with-codex-on-your-computer)** — the full skill, scripts and configuration.
+
+---
+
+## Method 1: Quick start on your phone
+
+*For golfers using the regular ChatGPT app on iPhone or Android.*
 
 **You do not need to install Python, FFmpeg, GitHub or Codex on your phone.** For a one-off run, try the workflow in a regular ChatGPT conversation with file uploads, code execution and image inspection available. ChatGPT performs the processing in its own environment, not on your phone.
 
@@ -42,25 +60,20 @@ Download the [repository ZIP](https://github.com/BigSwingTempo/golf-p-positions/
 ### If the workflow is unavailable on your phone
 
 - Video attachments, code execution, repository access, and available dependencies vary by plan, account, app version and tools. A video being attachable does not guarantee that it can be decoded by the chat's tools. If necessary, try the same workflow in a supported browser or in Codex with an environment that has FFmpeg and Pillow. Do not accept AI-generated replacement frames.
-- This is a prompt-based use of the workflow, not permanent skill installation in ordinary ChatGPT. For accounts that support installing custom ChatGPT skills, see [OpenAI's skill installation instructions](https://help.openai.com/en/articles/20001066-skills-in-chatgpt). Codex installation is documented separately below.
+- This is a prompt-based use of the workflow, not permanent skill installation in ordinary ChatGPT. For accounts that support installing custom ChatGPT skills, see [OpenAI's skill installation instructions](https://help.openai.com/en/articles/20001066-skills-in-chatgpt). For a reusable development workflow, jump to [Method 2](#method-2-install-and-run-with-codex-on-your-computer).
 - The original workflow and direct image-saving approach were used on an iPhone. This GitHub-link/ZIP quick start has not been independently tested on a new account, every plan, or Android. The model must actually inspect the extracted frames for this to work.
 
 For current video attachment guidance, see [OpenAI's image and video upload FAQ](https://help.openai.com/en/articles/8400551-chatgpt-image-inputs-faq).
 
-## Workflow
+---
 
-1. Decode the video into numbered frames with FFmpeg.
-2. Generate contact sheets with Python and Pillow.
-3. Have the agent inspect the images and select the closest frame to each checkpoint, P1–P10.
-4. Validate the selected indices and apply consistent framing.
-5. Upscale each image 3× in each dimension using Lanczos resampling and apply moderate sharpening.
-6. Export ten individual JPEGs, a vertical labeled collage, and a selection manifest.
+## Method 2: Install and run with Codex on your computer
 
-![Engineering workflow](docs/workflow.svg)
+*For users who want the full, reusable Codex skill on a Mac, Windows or Linux computer (or a compatible development environment).*
 
-The optional viewpoint-normalization experiment shown in the diagram is **not included** in the skill.
+This is a separate option from the mobile quick start. You do not need to complete Method 1 first. Installing the skill gives Codex reusable instructions and the actual Python processing scripts; you can inspect the implementation, customize the output and run it repeatedly.
 
-## Requirements
+### Step 1: Requirements and dependencies
 
 - Codex or another compatible agent with image inspection and command execution.
 - Python 3, Pillow, FFmpeg and FFprobe available in the environment where the agent runs.
@@ -74,13 +87,15 @@ python -m pip install -r requirements.txt
 
 Install FFmpeg using your operating system's package manager if needed, and check `ffmpeg -version` and `ffprobe -version`.
 
-## Install in Codex
+### Step 2: Install the skill in Codex
 
 Copy the `skills/golf-p-positions` folder into your project's `.agents/skills/` directory, or into `~/.agents/skills/` for reuse across projects. Restart or refresh Codex if it does not discover the skill. You can also ask Codex's `$skill-installer` to install from this folder:
 
 ```text
 $skill-installer https://github.com/BigSwingTempo/golf-p-positions/tree/main/skills/golf-p-positions
 ```
+
+### Step 3: Run the skill
 
 Then attach or provide the path to a swing video and ask Codex:
 
@@ -89,7 +104,7 @@ $golf-p-positions Extract all 10 P positions from my golf swing video.
 Return individual enhanced JPEGs and a vertical P1–P10 collage.
 ```
 
-## Manual script usage
+### Advanced: Run the scripts manually
 
 From the repository root:
 
@@ -104,6 +119,21 @@ python skills/golf-p-positions/scripts/swing.py export work work/selections.json
 ```
 
 Use fresh working/output directories for each run. Optional flags include `--crop LEFT TOP RIGHT BOTTOM`, `--scale`, `--grid-tile-width`, and `--square-grid`. Use a common crop only when the golfer and club remain visible in all ten frames.
+
+---
+
+## How the workflow works
+
+1. Decode the video into numbered frames with FFmpeg.
+2. Generate contact sheets with Python and Pillow.
+3. Have the agent inspect the images and select the closest frame to each checkpoint, P1–P10.
+4. Validate the selected indices and apply consistent framing.
+5. Upscale each image 3× in each dimension using Lanczos resampling and apply moderate sharpening.
+6. Export ten individual JPEGs, a vertical labeled collage, and a selection manifest.
+
+![Engineering workflow](docs/workflow.svg)
+
+The optional viewpoint-normalization experiment shown in the diagram is **not included** in the skill.
 
 ## Outputs
 
