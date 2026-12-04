@@ -4,6 +4,49 @@
 
 Turn a short golf swing video into ten consistent, enhanced P-position photos and a labeled, vertical collage. The skill uses a multimodal agent to identify the swing checkpoints and conventional software to extract and process the original frames. No generative swing imagery or custom golf-specific ML model is required.
 
+## Quick start: ChatGPT on iPhone or Android
+
+**You do not need to install Python, FFmpeg, GitHub or Codex on your phone.** For a one-off run, try the workflow in a regular ChatGPT conversation with file uploads, code execution and image inspection available. ChatGPT performs the processing in its own environment, not on your phone.
+
+1. In your phone's Photos or Gallery app, trim your swing video to one complete swing, including address and finish. Save the trimmed copy.
+2. Open the ChatGPT app and start a new text chat. Tap the **+** button to attach the video. If the photo picker does not allow videos, save the clip to Files (on iPhone, Photos → Share → Save to Files) and attach it using the file picker instead.
+3. Copy and paste this prompt into the same chat:
+
+```text
+Use the golf-p-positions workflow from:
+https://github.com/BigSwingTempo/golf-p-positions
+
+Read the skill instructions and Python script. Use code execution
+to extract the actual frames from my attached swing video and create
+numbered contact sheets. Visually inspect the frames and identify
+P1 through P10, checking adjacent frames when necessary.
+
+Export all 10 positions as individual JPEGs with consistent framing,
+3x upscaling and sharpening. Also make a two-column, five-row vertical
+collage with only P1–P10 labels.
+
+Display each JPEG and the collage directly in the chat as rendered
+image outputs (not just Markdown file links or a ZIP), so I can
+press and hold to save them to my phone's photo library. Also provide
+full-resolution file links. Do not generate or recreate any swing
+images, and tell me if a position is approximate or any tool is missing.
+```
+
+4. Review the selected checkpoints. If a position looks wrong, ask ChatGPT to inspect neighboring frames and update the selection.
+5. Tap an image to enlarge it, then press and hold or use the share menu to save it to Photos/Gallery if supported by your app. If that option is unavailable, open the JPEG file link, then use your phone's share menu to save the image. On iPhone, saving the JPEG to Files first and then choosing Share → Save Image is a fallback.
+
+### If ChatGPT cannot open the GitHub link
+
+Download the [repository ZIP](https://github.com/BigSwingTempo/golf-p-positions/archive/refs/heads/main.zip) to your phone and attach it alongside the video in the chat. Ask ChatGPT to open the archive, read `skills/golf-p-positions/SKILL.md` and use the bundled `scripts/swing.py` (relative to the skill folder). Review the source before running third-party code. If the chat cannot open ZIP archives, extract it on your phone and attach `SKILL.md` and `swing.py` separately, subject to upload limits.
+
+### If the workflow is unavailable on your phone
+
+- Video attachments, code execution, repository access, and available dependencies vary by plan, account, app version and tools. A video being attachable does not guarantee that it can be decoded by the chat's tools. If necessary, try the same workflow in a supported browser or in Codex with an environment that has FFmpeg and Pillow. Do not accept AI-generated replacement frames.
+- This is a prompt-based use of the workflow, not permanent skill installation in ordinary ChatGPT. For accounts that support installing custom ChatGPT skills, see [OpenAI's skill installation instructions](https://help.openai.com/en/articles/20001066-skills-in-chatgpt). Codex installation is documented separately below.
+- The original workflow and direct image-saving approach were used on an iPhone. This GitHub-link/ZIP quick start has not been independently tested on a new account, every plan, or Android. The model must actually inspect the extracted frames for this to work.
+
+For current video attachment guidance, see [OpenAI's image and video upload FAQ](https://help.openai.com/en/articles/8400551-chatgpt-image-inputs-faq).
+
 ## Workflow
 
 1. Decode the video into numbered frames with FFmpeg.
@@ -85,4 +128,4 @@ If you try it, share your results with Big Swing Tempo or open an issue. Please 
 
 ## License
 
-A license has not yet been selected by the repository owner. Public visibility alone does not grant an open-source license.
+Released under the [MIT License](LICENSE). You may use, modify and redistribute the software, including commercially, provided the copyright and license notices are retained. The license does not grant rights to third-party swing videos or images.
