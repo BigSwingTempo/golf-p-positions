@@ -43,23 +43,40 @@ Export all 10 positions as individual JPEGs with consistent framing,
 3x upscaling and sharpening. Also make a two-column, five-row vertical
 collage with only P1–P10 labels.
 
-Use the skill's required mobile delivery mode. Render all 10 JPEGs
-individually in P1–P10 order and then the collage using user-visible
-code execution (Pillow and IPython.display.display, if available).
-Display actual image outputs, not Markdown images, links or a ZIP.
-Render in small batches; if necessary, resize display-only previews
-proportionally while preserving the full-resolution JPEG files.
-Verify that the images actually rendered before finishing, so I can
-tap or press and hold to save them to my phone's photo library.
-Provide full-resolution file links only as a secondary backup.
-Do not generate or recreate swing images. Tell me if a position is
-approximate or any tool or image-rendering capability is unavailable.
+Use the skill's required mobile delivery mode. Execute the image
+display step in a user-visible Python notebook using Pillow and
+IPython.display.display, not a private analysis or shell tool.
+Start by rendering P1 alone at a display-friendly size (820 px
+wide or smaller). Check that the tool returned an actual image.
+Then render P2–P10 individually in small batches, followed by
+the collage (max 2052 px tall). Retry any missing image outputs
+individually at a smaller size. Preserve the full-resolution files.
+
+Do not finish with only links, a table, Markdown images or a ZIP.
+I need the actual rendered photos in the conversation so I can
+tap or hold them to save to Photos. If visible rendering is not
+supported in this session, say so rather than claiming success.
+Provide full-resolution file links separately as a backup.
+Do not generate or recreate swing images. Flag approximate positions.
 ```
 
 4. ChatGPT should render all ten individual photos followed by the collage directly in the conversation, not merely give you file links. Review the selected checkpoints. If a position looks wrong, ask ChatGPT to inspect neighboring frames and update the selection.
 5. Tap an image to enlarge it, then press and hold or use the share menu to save it to Photos/Gallery if supported by your app. If that option is unavailable, open the JPEG file link, then use your phone's share menu to save the image. On iPhone, saving the JPEG to Files first and then choosing Share → Save Image is a fallback.
 
-If ChatGPT returns only links or a ZIP, ask: **Render the existing JPEGs directly using the mobile delivery instructions in SKILL.md. Use user-visible code execution and display each image in small batches.** This does not require reprocessing the video. Rendered previews may be smaller than the full-resolution exports, which remain available via the backup links.
+**If you only see download links instead of photos**, paste this recovery prompt into the same conversation (no need to upload the video again):
+
+```text
+Do not reprocess my video. Use the existing exported JPEGs.
+Run user-visible Python code execution with Pillow and
+IPython.display.display. Display P1 alone as an actual image
+output, resized to at most 820 px wide. If it renders, display
+P2–P10 in small separate batches and then the collage.
+Retry missing images individually at smaller sizes. Do not
+return another table of links. If the current chat cannot
+emit visible image outputs, tell me explicitly.
+```
+
+This method worked in the original iPhone experiment. However, the ChatGPT client controls whether tool-generated images are shown and whether its save menu supports Photos. A prompt cannot force that client behavior. Rendered previews may also be smaller than the original files.
 
 ### If ChatGPT cannot open the GitHub link
 
