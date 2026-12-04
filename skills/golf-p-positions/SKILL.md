@@ -60,17 +60,15 @@ The script exports ten individual JPEGs (`P01.jpg`–`P10.jpg`) at 3× source/cr
 
 Open the final collage and inspect every position for ordering, consistent crop, and clipped body/club. Confirm ten files and the selected timestamps in `selection_manifest.json`. If a selection is wrong, revise the JSON and re-export into a fresh directory. Return the individual images and collage using the delivery mode below. Mention source frame rate/resolution, output resolution, and any approximate positions. Do not claim that visual selection is mathematically verified or that the enhanced images are native higher-resolution captures. Do not use generated swing images as substitutes.
 
-### Mobile ChatGPT delivery (required when using the phone workflow)
+### Mobile ChatGPT delivery (required; execute this step, do not just describe it)
 
-For ChatGPT on iPhone or Android, or when the user requests direct saving to their photo library, the primary deliverable is **11 individually rendered images in the conversation**: P1 through P10 in order, followed by the combined collage. Do not make the user ask for inline rendering separately.
+For the phone workflow (or any request to save directly to Photos), the primary output is a sequence of **11 actual user-visible image outputs**: P1 through P10 individually, then the collage. A table of "Save JPEG" links, Markdown image syntax, a ZIP, or files created on disk does not satisfy this requirement. An image inspected privately by the agent is not necessarily visible to the user.
 
-1. Preserve the exported full-resolution JPEG files. Render those existing files using the user-visible code execution environment's image output facility, not a generative image tool. In a Python notebook environment, use Pillow and `IPython.display.display` to emit actual image outputs (not just print paths, return Markdown image syntax, or provide a ZIP).
-2. Display in small batches (e.g. P1–P5, P6–P10, then the collage in a separate execution). If full-resolution images fail to render or are too large, make proportional display-only previews using Lanczos resampling, around 820 px wide for individual photos and at most 2052 px tall for the collage. Never overwrite or reduce the full-resolution exports.
-3. Check that the execution actually returned visible image outputs, not just text or empty output. If a batch fails, retry with fewer images or smaller previews. Do not claim the pictures were rendered unless the output succeeded.
-4. Provide the full-resolution JPEG file links as a secondary backup. Do not substitute links, Markdown-embedded images, a contact sheet, or a ZIP for the 11 separate rendered outputs when image rendering is available. Do not regenerate or recreate swing imagery.
-5. Tell the user to tap or press and hold a rendered image and use Save Image / Save to Photos if available. The exact menu depends on the client. If the environment cannot render the images, explicitly disclose this and provide the full-resolution links with the phone's share-menu/Files fallback.
+**Before doing the rest of the workflow, identify whether the current environment provides a user-visible Python image-display capability.** If available, use that capability for the delivery step after export. Do not use a shell process or private analysis-only Python tool for this step. Do not use generative image tools.
 
-Example (adapt `out` to the actual export directory; run each batch separately in user-visible code execution):
+#### Render one image first, then render the remainder
+
+Use the existing exported JPEGs. Run the following in a user-visible Python notebook or equivalent tool that actually emits image outputs to the conversation. Adapt the output directory and filenames to the actual files. This example uses the standard export names.
 
 ```python
 from pathlib import Path
@@ -79,28 +77,52 @@ from IPython.display import display
 
 out = Path("/path/to/output")
 
-def show_photo(path, max_width=820, max_height=2052):
+def render_photo(path, max_width=820, max_height=2052):
     with Image.open(path) as source:
         preview = source.convert("RGB")
         preview.thumbnail((max_width, max_height), Image.Resampling.LANCZOS)
         display(preview)
 
-# Execution 1
-for i in range(1, 6):
-    print(f"P{i}")
-    show_photo(out / f"P{i:02d}.jpg")
-
-# Execution 2
-for i in range(6, 11):
-    print(f"P{i}")
-    show_photo(out / f"P{i:02d}.jpg")
-
-# Execution 3
-print("P1–P10 collage")
-show_photo(out / "P1-P10.jpg")
+# First execution: prove that an image output is emitted.
+print("P1")
+render_photo(out / "P01.jpg")
 ```
 
-This is an agent-side delivery step, not a change to the frame-extraction script. The app may save a rendered preview rather than the original full-resolution JPEG; use the backup file links when original pixel dimensions matter.
+Check the returned execution result. It must contain actual image output, not just the label P1, a path, a file attachment, or a successful exit status. If the result is empty or text-only, retry in the user-visible image-display tool with a smaller preview, e.g. 640 px wide and 1600 px tall. If possible, use an alternative user-visible image display method. Do not mistake successful file creation for successful rendering.
+
+Once the first image output succeeds, execute separate calls for the remaining images. Small batches are acceptable only if every image in the batch appears in the output; otherwise retry individually.
+
+```python
+# Separate execution after P1 has rendered:
+for i in range(2, 6):
+    print(f"P{i}")
+    render_photo(out / f"P{i:02d}.jpg")
+```
+
+```python
+# Separate execution:
+for i in range(6, 11):
+    print(f"P{i}")
+    render_photo(out / f"P{i:02d}.jpg")
+```
+
+```python
+# Separate execution for the tall collage:
+print("P1–P10 collage")
+render_photo(out / "P1-P10.jpg", max_width=820, max_height=2052)
+```
+
+If using separate notebook sessions, repeat the imports, path, and render function as needed. Keep the full-resolution exports unchanged. The smaller previews are deliberately used to avoid image-output size failures; a saved preview may have fewer pixels than the original JPEG.
+
+#### Completion criteria
+
+- Confirm the tool responses contain all ten individual image outputs and the collage before saying that the images have been displayed. Retry missing outputs only; no need to reprocess the video.
+- Finish with a short instruction to tap or press and hold the rendered photos and choose Save Image / Save to Photos, if available. Include full-resolution file links separately as secondary backups, not as the image-rendering step.
+- The model cannot inspect the user's iPhone interface or guarantee a particular save menu. If the client suppresses tool images, or no user-visible rendering tool is available, state that direct inline rendering could not be confirmed in this session. Provide the existing JPEG links and explain the share-menu or Files-to-Photos fallback. Never claim that direct saving succeeded merely because a file was exported.
+
+#### Recovery without reprocessing
+
+If the user says they only see file links, immediately attempt the rendering procedure above on the previously exported JPEGs. Start with P1 alone at a display-friendly size, check its actual image output, and continue with the remaining images. Do not regenerate images, re-extract frames, or simply repeat the links.
 
 ### Desktop / Codex delivery
 
