@@ -4,6 +4,18 @@
 
 Turn a short golf swing video into ten consistent, enhanced P-position photos and a labeled, vertical collage. The skill uses a multimodal agent to identify the swing checkpoints and conventional software to extract and process the original frames. No generative swing imagery or custom golf-specific ML model is required.
 
+## Example output
+
+Ten P-position photos extracted from a single swing video, with consistent framing, 3× upscaling and sharpening. These are actual video frames, not AI-generated swing images.
+
+[![Example output: P1 through P10 in a two-row gallery](docs/examples/tiger/tiger-p1-p10-gallery.jpg)](docs/examples/tiger/tiger-p1-p10-gallery.jpg)
+
+**View individual full-resolution photos:** [P1](docs/examples/tiger/tiger-p01.jpg) · [P2](docs/examples/tiger/tiger-p02.jpg) · [P3](docs/examples/tiger/tiger-p03.jpg) · [P4](docs/examples/tiger/tiger-p04.jpg) · [P5](docs/examples/tiger/tiger-p05.jpg) · [P6](docs/examples/tiger/tiger-p06.jpg) · [P7](docs/examples/tiger/tiger-p07.jpg) · [P8](docs/examples/tiger/tiger-p08.jpg) · [P9](docs/examples/tiger/tiger-p09.jpg) · [P10](docs/examples/tiger/tiger-p10.jpg)
+
+The gallery above is arranged for the README; the skill also exports a vertical two-column, five-row collage. Checkpoints are visually selected and may be approximate.
+
+*Example imagery is separate from the MIT-licensed software; rights in the original footage and its extracted frames remain with their respective rights holders.*
+
 ## Choose how you want to use it
 
 There are two ways to run this workflow. **You only need to choose one.**
@@ -173,7 +185,7 @@ The optional viewpoint-normalization experiment shown in the diagram is **not in
 - Upscaling increases pixel count, not the original captured detail.
 - This preserves the captured camera angle; it does not perform 3D reconstruction or viewpoint correction.
 - The tall collage may be cropped in X's timeline preview. Open the image to view the complete sequence.
-- Use videos you have permission to process and share. The repository does not include third-party swing footage or frames.
+- Use videos you have permission to process and share. The example images are extracted frames; the original source video is not included.
 
 The deterministic pipeline has been tested on the original 58-frame experiment. Independent model accuracy on new clips and across camera angles has not been benchmarked.
 
