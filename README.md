@@ -1,6 +1,6 @@
 # Golf P-Positions
 
-**A Codex skill by Big Swing Tempo**
+**An open-source agent skill by Big Swing Tempo**
 
 Turn a short golf swing video into ten consistent, enhanced P-position photos and a labeled, vertical collage. The skill uses a multimodal agent to identify the swing checkpoints and conventional software to extract and process the original frames. No generative swing imagery or custom golf-specific ML model is required.
 
@@ -18,17 +18,16 @@ The gallery above is arranged for the README; the skill also exports a vertical 
 
 ## Choose how you want to use it
 
-There are two ways to run this workflow. **You only need to choose one.**
+Choose the workflow that matches your AI tool. **You only need one method.** All desktop agents use the same skill folder and Python script.
 
-| | Method 1: ChatGPT mobile | Method 2: Codex on a computer |
+| Platform | Setup | Guide |
 |---|---|---|
-| Best for | Golfers who want to try it quickly | Developers or users who want a reusable skill |
-| Setup | Upload a video and copy a prompt | Install the skill and its dependencies |
-| Processing | ChatGPT's available code-execution environment | Codex's development environment |
-| Programming experience | Not required | Basic command-line familiarity helpful |
+| ChatGPT mobile | Upload a video and copy a prompt | [Method 1](#method-1-quick-start-on-your-phone) |
+| Codex | Install the skill and dependencies | [Method 2](#method-2-install-and-run-with-codex-on-your-computer) |
+| Grok Build | Install the skill in the Grok skills directory | [Method 3](#method-3-grok-build) |
+| Claude Code | Install the skill in the Claude skills directory | [Method 4](#method-4-claude-code) |
 
-- **[Method 1 — Quick start on your phone](#method-1-quick-start-on-your-phone)** — iPhone or Android.
-- **[Method 2 — Install and run with Codex on your computer](#method-2-install-and-run-with-codex-on-your-computer)** — the full skill, scripts and configuration.
+The skill is free and open source. Your chosen AI tool may have its own subscription, usage limits or API charges. Grok Build and Claude Code installation paths are documented below, but their end-to-end swing extraction accuracy and delivery have not yet been independently tested.
 
 ---
 
@@ -108,7 +107,7 @@ For current video attachment guidance, see [OpenAI's image and video upload FAQ]
 
 *For users who want the full, reusable Codex skill on a Mac, Windows or Linux computer (or a compatible development environment).*
 
-This is a separate option from the mobile quick start. You do not need to complete Method 1 first. Installing the skill gives Codex reusable instructions and the actual Python processing scripts; you can inspect the implementation, customize the output and run it repeatedly.
+This is a separate option from the mobile quick start. You do not need to complete Method 1 first. Grok Build and Claude Code users can follow Methods 3 and 4 instead. Installing the skill gives Codex reusable instructions and the actual Python processing scripts; you can inspect the implementation, customize the output and run it repeatedly.
 
 ### Step 1: Requirements and dependencies
 
@@ -141,7 +140,73 @@ $golf-p-positions Extract all 10 P positions from my golf swing video.
 Return individual enhanced JPEGs and a vertical P1–P10 collage.
 ```
 
-### Advanced: Run the scripts manually
+---
+
+## Method 3: Grok Build
+
+*For desktop Grok Build users, not the regular Grok chat app or an X reply bot.*
+
+1. Install [Grok Build](https://grok.com/product/build) and sign in. Install Python 3, Pillow, FFmpeg and FFprobe in the environment where Grok executes commands (see [Method 2 requirements](#step-1-requirements-and-dependencies)).
+2. Clone this repository or download and extract its ZIP. From the repository root, copy the **entire** `skills/golf-p-positions` folder (including `scripts/swing.py`) into `~/.grok/skills/` for personal use, or into `.grok/skills/` in the project where you want to use it.
+
+   macOS/Linux example, run from the cloned repository root:
+
+   ```sh
+   python -m pip install -r requirements.txt
+   mkdir -p ~/.grok/skills
+   cp -R skills/golf-p-positions ~/.grok/skills/
+   ```
+
+   On Windows, copy the folder using File Explorer or PowerShell into `.grok/skills/` in your project. Confirm the final path ends in `golf-p-positions/SKILL.md` and that `scripts/swing.py` is alongside it in the skill folder.
+
+3. Open Grok Build in the workspace containing your swing video. Confirm the skill is listed in the slash-command menu (or run `grok inspect` from the terminal). Restart if necessary.
+4. Invoke the skill at the Grok Build prompt:
+
+   ```text
+   /golf-p-positions Extract P1–P10 from /path/to/swing.mp4.
+   Inspect the numbered contact sheets and adjacent frames visually,
+   then return the ten enhanced JPEGs and vertical collage.
+   ```
+
+Allow the necessary local file, shell and image-inspection tools when prompted, after reviewing the code. The agent must actually see the contact-sheet images; a text-only session is not sufficient. Outputs are ordinary local JPEGs and a manifest, not the ChatGPT mobile image-rendering flow.
+
+See the [official Grok Build skill guide](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/08-skills.md).
+
+---
+
+## Method 4: Claude Code
+
+*For desktop Claude Code users, not the regular Claude mobile chat app.*
+
+1. Install [Claude Code](https://code.claude.com/docs/en/quickstart) and sign in. Install Python 3, Pillow, FFmpeg and FFprobe as in [Method 2 requirements](#step-1-requirements-and-dependencies).
+2. Clone or download this repository. From its root, copy the **entire** `skills/golf-p-positions` folder into `~/.claude/skills/` for personal use, or into `.claude/skills/` in the project where you want to use it.
+
+   macOS/Linux example:
+
+   ```sh
+   python -m pip install -r requirements.txt
+   mkdir -p ~/.claude/skills
+   cp -R skills/golf-p-positions ~/.claude/skills/
+   ```
+
+   On Windows, copy the folder using File Explorer or PowerShell into your project's `.claude/skills/` folder. Keep the bundled script and `SKILL.md` together.
+
+3. Launch Claude Code from the workspace containing your swing video. Confirm `/golf-p-positions` is available in the slash menu. If needed, restart the session.
+4. At the Claude Code prompt, run:
+
+   ```text
+   /golf-p-positions Extract P1–P10 from /path/to/swing.mp4.
+   Inspect the numbered contact sheets and adjacent frames visually,
+   then return the ten enhanced JPEGs and vertical collage.
+   ```
+
+Approve required file and command permissions after reviewing the code. Use a vision-capable session, and have Claude open the extracted contact sheets rather than attempt to interpret the video directly. Open the exported JPEGs from the local output directory.
+
+See the [official Claude Code skills documentation](https://code.claude.com/docs/en/skills).
+
+---
+
+## Advanced: Run the scripts manually
 
 From the repository root:
 
