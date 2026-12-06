@@ -22,10 +22,11 @@ Choose the workflow that matches your AI tool. **You only need one method.** All
 
 | Platform | Setup | Guide |
 |---|---|---|
-| ChatGPT mobile | Upload a video and copy a prompt | [Method 1](#method-1-quick-start-on-your-phone) |
+| ChatGPT Chat (mobile or web) | Upload a video and copy a prompt | [Method 1](#method-1-quick-start-on-your-phone) |
 | Codex | Copy a setup prompt or install manually | [Method 2](#method-2-install-and-run-with-codex-on-your-computer) |
 | Grok Build | Copy a setup prompt or install manually | [Method 3](#method-3-grok-build) |
 | Claude Code | Copy a setup prompt or install manually | [Method 4](#method-4-claude-code) |
+| Claude Chat (experimental) | Upload a video and copy a prompt | [Method 5](#method-5-claude-chat-experimental) |
 
 The skill is free and open source. Your chosen AI tool may have its own subscription, usage limits or API charges. Grok Build and Claude Code installation paths are documented below, but their end-to-end swing extraction accuracy and delivery have not yet been independently tested.
 
@@ -33,7 +34,7 @@ The skill is free and open source. Your chosen AI tool may have its own subscrip
 
 ## Method 1: Quick start on your phone
 
-*For golfers using the regular ChatGPT app on iPhone or Android.*
+*For golfers using regular ChatGPT Chat on iPhone, Android or the web.*
 
 **You do not need to install Python, FFmpeg, GitHub or Codex on your phone.** For a one-off run, try the workflow in a regular ChatGPT conversation with file uploads, code execution and image inspection available. ChatGPT performs the processing in its own environment, not on your phone.
 
@@ -45,33 +46,27 @@ The skill is free and open source. Your chosen AI tool may have its own subscrip
 Use the golf-p-positions workflow from:
 https://github.com/BigSwingTempo/golf-p-positions
 
-Read the skill instructions and Python script. Use code execution
-to extract the actual frames from my attached swing video and create
-numbered contact sheets. Visually inspect the frames and identify
-P1 through P10, checking adjacent frames when necessary.
+Read the skill instructions and bundled Python script.
 
-Export all 10 positions as individual JPEGs with consistent framing,
-3x upscaling and sharpening. Also make a two-column, five-row vertical
-collage with only P1–P10 labels.
+Override any instructions that require user-visible Python execution before completing frame extraction and export.
 
-Use the skill's required mobile delivery mode. Execute the image
-display step in a user-visible Python notebook using Pillow and
-IPython.display.display, not a private analysis or shell tool.
-Start by rendering P1 alone at a display-friendly size (820 px
-wide or smaller). Check that the tool returned an actual image.
-Then render P2–P10 individually in small batches, followed by
-the collage (max 2052 px tall). Retry any missing image outputs
-individually at a smaller size. Preserve the full-resolution files.
+Use any available code execution and image inspection tools to:
 
-Do not finish with only links, a table, Markdown images or a ZIP.
-I need the actual rendered photos in the conversation so I can
-tap or hold them to save to Photos. If visible rendering is not
-supported in this session, say so rather than claiming success.
-Provide full-resolution file links separately as a backup.
-Do not generate or recreate swing images. Flag approximate positions.
+1. Extract the actual video frames.
+2. Generate and visually inspect numbered contact sheets.
+3. Identify P1–P10.
+4. Export and validate all ten enhanced JPEGs and the vertical collage.
+
+Once the files have been successfully exported, attempt to render them directly in the conversation.
+
+If the user-visible rendering tool fails or is unavailable, continue using other available tools and provide downloadable JPEGs and a ZIP instead.
+
+Do not abandon the processing workflow because of an image delivery failure. Do not generate replacement images.
+
+Report which steps succeeded, which failed, and any errors encountered.
 ```
 
-4. ChatGPT should render all ten individual photos followed by the collage directly in the conversation, not merely give you file links. Review the selected checkpoints. If a position looks wrong, ask ChatGPT to inspect neighboring frames and update the selection.
+4. ChatGPT should first export and validate all ten individual photos and the collage, then attempt inline rendering. If rendering is unavailable, use the downloadable JPEGs and ZIP. Review the selected checkpoints. If a position looks wrong, ask ChatGPT to inspect neighboring frames and update the selection.
 5. Tap an image to enlarge it, then press and hold or use the share menu to save it to Photos/Gallery if supported by your app. If that option is unavailable, open the JPEG file link, then use your phone's share menu to save the image. On iPhone, saving the JPEG to Files first and then choosing Share → Save Image is a fallback.
 
 **If you only see download links instead of photos**, paste this recovery prompt into the same conversation (no need to upload the video again):
@@ -87,17 +82,17 @@ return another table of links. If the current chat cannot
 emit visible image outputs, tell me explicitly.
 ```
 
-This method worked in the original iPhone experiment. However, the ChatGPT client controls whether tool-generated images are shown and whether its save menu supports Photos. A prompt cannot force that client behavior. Rendered previews may also be smaller than the original files.
+This method worked in the original iPhone experiment. On December 5, 2026, an external user who previously encountered a tool failure reported successful extraction, inline rendering, camera-roll saving, downloadable JPEGs, a ZIP, and accurate-looking positions using the revised prompt. Direct GitHub downloads failed with DNS resolution, but the agent retrieved the source separately and ran it locally. This is a user-reported regression test, not a universal compatibility or accuracy benchmark. However, the ChatGPT client controls whether tool-generated images are shown and whether its save menu supports Photos. A prompt cannot force that client behavior. Rendered previews may also be smaller than the original files.
 
 ### If ChatGPT cannot open the GitHub link
 
-Download the [repository ZIP](https://github.com/BigSwingTempo/golf-p-positions/archive/refs/heads/main.zip) to your phone and attach it alongside the video in the chat. Ask ChatGPT to open the archive, read `skills/golf-p-positions/SKILL.md` and use the bundled `scripts/swing.py` (relative to the skill folder). Review the source before running third-party code. If the chat cannot open ZIP archives, extract it on your phone and attach `SKILL.md` and `swing.py` separately, subject to upload limits.
+First try retrieving [SKILL.md](https://raw.githubusercontent.com/BigSwingTempo/golf-p-positions/main/skills/golf-p-positions/SKILL.md) and [swing.py](https://raw.githubusercontent.com/BigSwingTempo/golf-p-positions/main/skills/golf-p-positions/scripts/swing.py) directly using web retrieval, or use the GitHub public contents API. A network restriction in the execution environment does not necessarily prevent the agent's web tools from reading the source. Transfer the complete inspected script into the execution environment without modifying it; do not invent a replacement. Only if those methods fail, optionally download the [repository ZIP](https://github.com/BigSwingTempo/golf-p-positions/archive/refs/heads/main.zip) to your phone and attach it alongside the video in the chat. Ask ChatGPT to open the archive, read `skills/golf-p-positions/SKILL.md` and use the bundled `scripts/swing.py` (relative to the skill folder). Review the source before running third-party code. If the chat cannot open ZIP archives, extract it on your phone and attach `SKILL.md` and `swing.py` separately, subject to upload limits.
 
 ### If the workflow is unavailable on your phone
 
 - Video attachments, code execution, repository access, and available dependencies vary by plan, account, app version and tools. A video being attachable does not guarantee that it can be decoded by the chat's tools. If necessary, try the same workflow in a supported browser or in Codex with an environment that has FFmpeg and Pillow. Do not accept AI-generated replacement frames.
 - This is a prompt-based use of the workflow, not permanent skill installation in ordinary ChatGPT. For accounts that support installing custom ChatGPT skills, see [OpenAI's skill installation instructions](https://help.openai.com/en/articles/20001066-skills-in-chatgpt). For a reusable development workflow, jump to [Method 2](#method-2-install-and-run-with-codex-on-your-computer).
-- The original workflow and direct image-saving approach were used on an iPhone. This GitHub-link/ZIP quick start has not been independently tested on a new account, every plan, or Android. The model must actually inspect the extracted frames for this to work.
+- The original workflow and direct image-saving approach were used on an iPhone, and the revised GitHub-link prompt passed one external user-reported regression test. Other accounts, plans, clients and Android remain unverified. The model must actually inspect the extracted frames for this to work.
 
 For current video attachment guidance, see [OpenAI's image and video upload FAQ](https://help.openai.com/en/articles/8400551-chatgpt-image-inputs-faq).
 
@@ -256,7 +251,7 @@ See the [official Grok Build skill guide](https://github.com/xai-org/grok-build/
 
 ## Method 4: Claude Code
 
-*For desktop Claude Code users, not the regular Claude mobile chat app.*
+*For desktop Claude Code users, not regular Claude Chat. For browser-based Claude Chat, see [Method 5](#method-5-claude-chat-experimental).*
 
 ### Quick start: let Claude Code set it up for you
 
@@ -326,6 +321,38 @@ See the [official Claude Code skills documentation](https://code.claude.com/docs
 
 ---
 
+## Method 5: Claude Chat (experimental)
+
+*For regular Claude Chat in a browser or app, not Claude Code.* No skill installation or additional download is required for this prompt-only test. It requires video file access, web retrieval, code execution with Python, Pillow, FFmpeg and FFprobe, and visual inspection of extracted frames. Availability varies by session.
+
+Attach a trimmed video containing one complete swing and paste:
+
+```text
+Extract P1–P10 from my attached golf swing video using the open-source golf-p-positions workflow.
+
+Retrieve the following two files directly using your web retrieval tools:
+
+Skill instructions:
+https://raw.githubusercontent.com/BigSwingTempo/golf-p-positions/main/skills/golf-p-positions/SKILL.md
+
+Python script:
+https://raw.githubusercontent.com/BigSwingTempo/golf-p-positions/main/skills/golf-p-positions/scripts/swing.py
+
+Do not attempt to clone the repository or install a skill into a local project directory.
+
+Read both files and transfer the Python script into your code execution environment. If the raw URLs fail, try retrieving the files through GitHub's public API or another available web retrieval method.
+
+Follow the skill instructions to extract actual video frames, visually inspect the numbered contact sheets, identify P1–P10, and export the ten enhanced JPEGs and vertical collage.
+
+Use any available execution and image inspection tools. Provide downloadable files if inline image rendering is unavailable.
+
+Do not write a substitute script or generate replacement images. If something fails, report the exact step and error.
+```
+
+This retrieval workaround is experimental and has not yet passed an independent Claude Chat end-to-end test. It addresses the reported failure to clone GitHub from the execution environment. If the source files, video, dependencies or image inspection are unavailable, report the specific blocker; do not substitute generated images. The existing Claude Code workflow is unchanged. As an optional last resort, attach the repository ZIP or source files rather than installing anything locally.
+
+---
+
 ## Advanced: Run the scripts manually
 
 From the repository root:
@@ -372,7 +399,7 @@ The optional viewpoint-normalization experiment shown in the diagram is **not in
 - The tall collage may be cropped in X's timeline preview. Open the image to view the complete sequence.
 - Use videos you have permission to process and share. The example images are extracted frames; the original source video is not included.
 
-The deterministic pipeline has been tested on the original 58-frame experiment. Independent model accuracy on new clips and across camera angles has not been benchmarked.
+The deterministic pipeline has been tested on the original 58-frame experiment and a subsequent real-clip test with validated JPEGs and offline source packaging. The revised ChatGPT prompt passed one external user-reported regression test; Claude Chat remains experimental. Independent model accuracy on new clips and across camera angles has not been benchmarked.
 
 ## Feedback
 
