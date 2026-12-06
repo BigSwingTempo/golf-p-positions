@@ -11,6 +11,15 @@ Use this skill for a short video containing one complete golf swing. Preserve th
 
 Python 3 with Pillow (`python -m pip install Pillow`), FFmpeg and FFprobe on PATH, and an agent that can inspect images. Run commands using the path to this skill's `scripts/swing.py`. Use a fresh working directory for each video; do not overwrite the source.
 
+### Source access and execution
+
+Use the installed or attached skill files when available. In ordinary chat, do not require cloning a repository or installing a local skill. If the execution environment cannot download GitHub files, try the agent's web retrieval tools using the repository page, these raw URLs, or the public GitHub contents API:
+
+- https://raw.githubusercontent.com/BigSwingTempo/golf-p-positions/main/skills/golf-p-positions/SKILL.md
+- https://raw.githubusercontent.com/BigSwingTempo/golf-p-positions/main/skills/golf-p-positions/scripts/swing.py
+
+Review the complete source and transfer the inspected Python script into the execution environment verbatim; do not write a substitute implementation. If retrieval is incomplete or the necessary video, dependencies, execution or visual inspection are unavailable, report the specific blocker. A failure to access an optional delivery tool must not stop processing when other suitable tools work. Check capabilities as needed; use any available code execution and actual image inspection for steps 1–4, independent of user-visible rendering.
+
 ## 1. Decode and index
 
 Run:
@@ -60,11 +69,11 @@ The script exports ten individual JPEGs (`P01.jpg`–`P10.jpg`) at 3× source/cr
 
 Open the final collage and inspect every position for ordering, consistent crop, and clipped body/club. Confirm ten files and the selected timestamps in `selection_manifest.json`. If a selection is wrong, revise the JSON and re-export into a fresh directory. Return the individual images and collage using the delivery mode below. Mention source frame rate/resolution, output resolution, and any approximate positions. Do not claim that visual selection is mathematically verified or that the enhanced images are native higher-resolution captures. Do not use generated swing images as substitutes.
 
-### Mobile ChatGPT delivery (required; execute this step, do not just describe it)
+### Mobile ChatGPT delivery (preferred; attempt after validated export)
 
-For the phone workflow (or any request to save directly to Photos), the primary output is a sequence of **11 actual user-visible image outputs**: P1 through P10 individually, then the collage. A table of "Save JPEG" links, Markdown image syntax, a ZIP, or files created on disk does not satisfy this requirement. An image inspected privately by the agent is not necessarily visible to the user.
+For the phone workflow (or any request to save directly to Photos), the preferred output is a sequence of **11 actual user-visible image outputs**: P1 through P10 individually, then the collage. Download links, Markdown image syntax, a ZIP, or files created on disk are not evidence of inline rendering, but are valid fallback delivery. An image inspected privately by the agent is not necessarily visible to the user.
 
-**Before doing the rest of the workflow, identify whether the current environment provides a user-visible Python image-display capability.** If available, use that capability for the delivery step after export. Do not use a shell process or private analysis-only Python tool for this step. Do not use generative image tools.
+**Complete extraction, visual selection, export and validation before attempting inline rendering.** Use any available suitable execution and image-inspection tools for processing. A missing or failing user-visible Python tool must not prevent those steps. After export, use user-visible Python or an equivalent tool that actually emits images to the conversation, if available. Do not mistake private image inspection for user-visible rendering or use generative image tools. If inline rendering fails after reasonable retries, deliver validated files via individual links and a ZIP instead.
 
 #### Render one image first, then render the remainder
 
@@ -117,12 +126,16 @@ If using separate notebook sessions, repeat the imports, path, and render functi
 #### Completion criteria
 
 - Confirm the tool responses contain all ten individual image outputs and the collage before saying that the images have been displayed. Retry missing outputs only; no need to reprocess the video.
-- Finish with a short instruction to tap or press and hold the rendered photos and choose Save Image / Save to Photos, if available. Include full-resolution file links separately as secondary backups, not as the image-rendering step.
-- The model cannot inspect the user's iPhone interface or guarantee a particular save menu. If the client suppresses tool images, or no user-visible rendering tool is available, state that direct inline rendering could not be confirmed in this session. Provide the existing JPEG links and explain the share-menu or Files-to-Photos fallback. Never claim that direct saving succeeded merely because a file was exported.
+- If previews rendered, finish with a short instruction to tap or press and hold the rendered photos and choose Save Image / Save to Photos, if available. In chat, provide full-resolution individual JPEG links, the collage, and a ZIP containing all eleven JPEGs and the selection manifest where file delivery is supported. Keep these separate from the inline rendering step.
+- The model cannot inspect the user's iPhone interface or guarantee a particular save menu. If the client suppresses tool images, or no user-visible rendering tool is available, state that direct inline rendering could not be confirmed in this session. Provide the existing JPEG links and explain the share-menu or Files-to-Photos fallback. Never claim that direct saving succeeded merely because a file was exported. Report which processing and delivery steps succeeded, any nonfatal retrieval or execution errors and any remaining limitations.
 
 #### Recovery without reprocessing
 
-If the user says they only see file links, immediately attempt the rendering procedure above on the previously exported JPEGs. Start with P1 alone at a display-friendly size, check its actual image output, and continue with the remaining images. Do not regenerate images, re-extract frames, or simply repeat the links.
+If the user says they only see file links, immediately attempt the rendering procedure above on the previously exported JPEGs. Start with P1 alone at a display-friendly size, check its actual image output, and continue with the remaining images. Do not regenerate images or re-extract frames. If rendering is unavailable after reasonable attempts, explain the limitation and provide the existing downloads rather than aborting.
+
+### Other chat delivery (including Claude Chat)
+
+Use the same validated exports. Provide downloadable individual JPEGs, the collage, and a ZIP with the selection manifest where supported. Inline previews are optional unless requested. Report unavailable tools and approximate positions. No local installation is required for an ordinary chat session that can retrieve and execute the complete source.
 
 ### Desktop / Codex delivery
 
