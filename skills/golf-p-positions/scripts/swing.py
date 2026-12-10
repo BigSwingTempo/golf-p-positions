@@ -17,6 +17,19 @@ DEFAULT_TOLERANCE=3.0
 DEFAULT_POINT_ERROR=1.0
 STATUS_COLOURS={'open':'#ff6b4a','closed':'#4aa8ff','neutral':'#4ade80','too_close_to_call':'#ffc83d'}
 
+# Swing-plane check. Address (P1) points fix two lines from the ball, drawn on every frame: the shaft plane
+# (ball to butt end) and the shoulder plane (ball to base of neck). Each position below is marked with these points.
+ADDRESS_POINTS=('ball','butt','neck','toes')
+PLANE_CHECKS={'P2':('clubhead',),'P3':('hosel','butt'),'P4':('hands',),'P5':('hosel','butt'),'P6':('clubhead',)}
+# Labels for a clubhead below or above the shaft plane at P2 and P6, and a shaft pointing beyond the ball at P3 and P5.
+PLANE_SIDES={'P2':('inside','outside'),'P6':('shallow','steep'),'P3':'flat','P5':'shallow'}
+DEFAULT_PLANE_TOLERANCE=5.0
+SHAFT_PLANE_COLOUR='#ffffff'
+SHOULDER_PLANE_COLOUR='#e879f9'
+PLANE_COLOURS={'on_plane':'#4ade80','between_planes':'#4ade80','too_close_to_call':'#ffc83d',
+               **{s:'#ff6b4a' for s in ('outside','steep','above_shoulder_plane')},
+               **{s:'#4aa8ff' for s in ('inside','flat','shallow','below_shaft_plane')}}
+
 
 def run(args, capture=False):
     return subprocess.run(args, check=True, text=True, capture_output=capture)
@@ -102,7 +115,8 @@ def build_collage(images, size, tile_width, square, captions=None):
     return grid
 
 
-def export(work, selection, out, crop, scale, tile_width, square, clubface=None, tolerance=DEFAULT_TOLERANCE, point_error=DEFAULT_POINT_ERROR):
+def export(work, selection, out, crop, scale, tile_width, square, clubface=None, tolerance=DEFAULT_TOLERANCE, point_error=DEFAULT_POINT_ERROR,
+           plane=None, plane_tolerance=DEFAULT_PLANE_TOLERANCE):
     m=json.loads((work/'manifest.json').read_text())
     selections=json.loads(selection.read_text())
     keys=[f'P{i}' for i in range(1,11)]
@@ -117,7 +131,9 @@ def export(work, selection, out, crop, scale, tile_width, square, clubface=None,
     if scale<1 or tile_width<100:
         raise SystemExit('Scale must be >=1 and tile width >=100.')
     # Check the marks first, so a mistake in them cannot leave a half-finished export behind.
-    results=load_clubface(clubface,tolerance,point_error,crop or [0,0,width,height]) if clubface else None
+    bounds=crop or [0,0,width,height]
+    results=load_clubface(clubface,tolerance,point_error,bounds) if clubface else None
+    plane_results=load_plane(plane,plane_tolerance,point_error,bounds) if plane else None
     fresh(out)
     chosen=[]
     for i,n in enumerate(indices,1):
@@ -139,7 +155,9 @@ def export(work, selection, out, crop, scale, tile_width, square, clubface=None,
         'crop':crop,'scale':scale,'image_size':list(size),'collage_size':list(grid.size),'positions':chosen},indent=2))
     print(f'Exported 10 JPEGs at {size[0]}x{size[1]} and collage {grid.width}x{grid.height}.')
     if results:
-        write_clubface(out,results,crop or [0,0,width,height],scale,size,tile_width,square,tolerance,point_error)
+        write_clubface(out,results,bounds,scale,size,tile_width,square,tolerance,point_error)
+    if plane_results:
+        write_plane(out,plane_results,bounds,scale,size,tile_width,square,plane_tolerance,point_error)
 
 
 def zoom(work, frame, out, box, long_side):
@@ -241,24 +259,35 @@ def read_line(entry, position, keys, field, bounds):
     return line
 
 
-def read_annotations(data, tolerance, point_error, bounds):
-    """Validate the agent's marks and calculate a result for each position that gets one."""
-    if not isinstance(data,dict) or set(data)!={'handedness','view','positions'}:
-        raise SystemExit('Annotations must contain exactly handedness, view and positions.')
+def read_unreadable(entry, position):
+    """Return the result for a position marked unreadable, or None if it is marked normally."""
+    if not (isinstance(entry,dict) and entry.get('status')=='unreadable'):
+        return None
+    if set(entry)!={'status','reason'} or not isinstance(entry['reason'],str) or not entry['reason'].strip():
+        raise SystemExit(f'{position}: an unreadable position needs only status and a reason.')
+    return {'status':'unreadable','reason':entry['reason'].strip()}
+
+
+def read_settings(data, keys, kind):
+    if not isinstance(data,dict) or set(data)!=set(keys):
+        raise SystemExit(f'{kind} must contain exactly {", ".join(keys[:-1])} and {keys[-1]}.')
     if data['handedness'] not in ('right','left'):
         raise SystemExit('handedness must be "right" or "left".')
     if data['view']!='down_the_line':
-        raise SystemExit('Only the "down_the_line" view is supported for clubface checks.')
+        raise SystemExit(f'Only the "down_the_line" view is supported for {kind.lower()}.')
+
+
+def read_annotations(data, tolerance, point_error, bounds):
+    """Validate the agent's marks and calculate a result for each position that gets one."""
+    read_settings(data,('handedness','view','positions'),'Annotations')
     marks=data['positions']
     if not isinstance(marks,dict) or set(marks)!=set(CLUBFACE_RULES):
         raise SystemExit(f'positions must contain exactly {", ".join(CLUBFACE_RULES)}. '
                          'P1, P3, P5 and P7 are reported as not measurable, and P8-P10 are not annotated.')
     results={p:{'status':'not_measurable'} for p in NOT_MEASURABLE}
     for position,entry in marks.items():
-        if isinstance(entry,dict) and entry.get('status')=='unreadable':
-            if set(entry)!={'status','reason'} or not isinstance(entry['reason'],str) or not entry['reason'].strip():
-                raise SystemExit(f'{position}: an unreadable position needs only status and a reason.')
-            results[position]={'status':'unreadable','reason':entry['reason'].strip()}
+        results[position]=read_unreadable(entry,position)
+        if results[position]:
             continue
         if not isinstance(entry,dict) or set(entry)!={'clubface','reference'}:
             raise SystemExit(f'{position}: give clubface and reference, or status "unreadable" and a reason.')
@@ -302,8 +331,8 @@ def draw_caption(im, headline, colour, detail):
     d.text((pad,box[1]+round(pad*.6+size*1.25)),detail,font=font(small),fill='#e8e8e8')
 
 
-def stamp(im, colour, shapes):
-    """Paint antialiased lines and dots, working only on the region they touch."""
+def stamp(im, colour, shapes, ss=3):
+    """Paint antialiased lines and dots, working only on the region they touch. Use ss=1 for lines across the frame."""
     extent=[]
     for points,width in shapes:
         extent+=[(x-width,y-width) for x,y in points]+[(x+width,y+width) for x,y in points]
@@ -311,7 +340,6 @@ def stamp(im, colour, shapes):
     right=min(im.width,math.ceil(max(x for x,_ in extent))); bottom=min(im.height,math.ceil(max(y for _,y in extent)))
     if left>=right or top>=bottom:
         return
-    ss=3
     mask=Image.new('L',((right-left)*ss,(bottom-top)*ss),0)
     d=ImageDraw.Draw(mask)
     for points,width in shapes:
@@ -363,17 +391,15 @@ def load_clubface(path, tolerance, point_error, bounds):
     return read_annotations(data,tolerance,point_error,bounds)
 
 
-def write_clubface(exports, results, crop, scale, size, tile_width, square, tolerance, point_error):
-    """Write annotated copies to a clubface folder, leaving the clean images untouched."""
-    out=exports/'clubface'
+def write_annotated(exports, folder, draw, captions, size, tile_width, square, manifest):
+    """Write annotated copies of the ten images and the collage to a subfolder, leaving the clean images untouched."""
+    out=exports/folder
     out.mkdir()
-    to_image=lambda point:((point[0]-crop[0])*scale,(point[1]-crop[1])*scale)
     keys=[f'P{i}' for i in range(1,11)]
     names=[f'P{i:02d}.jpg' for i in range(1,11)]
-    captions=[caption_for(results.get(k,{}),tolerance) for k in keys]
     def drawn():
         for key,im in zip(keys,load_exports(exports,names)):
-            draw_lines(im,results.get(key,{}),to_image)
+            draw(key,im)
             yield im
     for name,im,caption in zip(names,drawn(),captions):
         if caption:
@@ -381,12 +407,231 @@ def write_clubface(exports, results, crop, scale, size, tile_width, square, tole
         im.save(out/name,quality=97,subsampling=0,optimize=True)
     grid=build_collage(drawn(),size,tile_width,square,captions)
     grid.save(out/'P1-P10.jpg',quality=95,subsampling=0,optimize=True)
-    (out/'clubface_manifest.json').write_text(json.dumps({
+    (out/f'{folder}_manifest.json').write_text(json.dumps(manifest,indent=2))
+    summary=', '.join(f"{k} {manifest['positions'][k]['status']}" for k in keys if k in manifest['positions'])
+    print(f'Wrote {folder} copies to {out}. {summary}.')
+
+
+def write_clubface(exports, results, crop, scale, size, tile_width, square, tolerance, point_error):
+    to_image=lambda point:((point[0]-crop[0])*scale,(point[1]-crop[1])*scale)
+    captions=[caption_for(results.get(f'P{i}',{}),tolerance) for i in range(1,11)]
+    write_annotated(exports,'clubface',lambda key,im:draw_lines(im,results.get(key,{}),to_image),captions,size,tile_width,square,{
         'measurement':'2D image angle against a body reference line, not a true 3D clubface angle',
         'deviation_sign':'positive is open, negative is closed',
-        'neutral_tolerance_deg':tolerance,'point_error_px':point_error,'positions':results},indent=2))
-    summary=', '.join(f"{k} {results[k]['status']}" for k in keys if k in results)
-    print(f'Wrote clubface copies to {out}. {summary}.')
+        'neutral_tolerance_deg':tolerance,'point_error_px':point_error,'positions':results})
+
+
+def side_distance(point, start, end):
+    """Signed perpendicular distance of a point from the line through start and end."""
+    return ((end[0]-start[0])*(point[1]-start[1])-(end[1]-start[1])*(point[0]-start[0]))/math.dist(start,end)
+
+
+def offset(point, start, end, inside):
+    """Perpendicular distance from a line, positive on the side away from the inside point."""
+    return -math.copysign(1,side_distance(inside,start,end))*side_distance(point,start,end)
+
+
+def ground_crossing(hosel, butt, toes, ball):
+    """Where the shaft line, extended past the butt, meets the toes-to-ball ground line.
+
+    Returns (fraction, reach): fraction is 0 at the toes and 1 at the ball, reach is in shaft lengths from the hosel."""
+    d=(butt[0]-hosel[0],butt[1]-hosel[1]); g=(ball[0]-toes[0],ball[1]-toes[1]); w=(toes[0]-hosel[0],toes[1]-hosel[1])
+    den=d[0]*g[1]-d[1]*g[0]
+    if abs(den)<1e-9:
+        return math.inf,math.inf
+    return (w[0]*d[1]-w[1]*d[0])/den,(w[0]*g[1]-w[1]*g[0])/den
+
+
+def propagate(f, points, point_error):
+    """Estimated error of f(*points) when each point is located to +/-point_error in x and y."""
+    base=f(*points)
+    total=0
+    for i,point in enumerate(points):
+        for axis in (0,1):
+            moved=list(points)
+            moved[i]=tuple(v+point_error*(axis==a) for a,v in enumerate(point))
+            total+=(f(*moved)-base)**2
+    return math.sqrt(total)
+
+
+def band(value, uncertainty, low, high):
+    """Place a value below, within or above [low, high], or return None if its error range crosses a boundary."""
+    if value+uncertainty<low:
+        return 'below'
+    if value-uncertainty>high:
+        return 'above'
+    if low<=value-uncertainty and value+uncertainty<=high:
+        return 'within'
+    return None
+
+
+def plane_check(position, points, address, tolerance, point_error):
+    """Measure one position against the address lines. Distances are percent of the club length at address."""
+    ball,butt,neck,toes=(address[k] for k in ADDRESS_POINTS)
+    if position in ('P2','P6'):
+        f=lambda ball,butt,toes,head:100*offset(head,ball,butt,toes)/math.dist(ball,butt)
+        args=(ball,butt,toes,points['clubhead'])
+        value,error=f(*args),propagate(f,args,point_error)
+        below,above=PLANE_SIDES[position]
+        status={'below':below,'above':above,'within':'on_plane',None:'too_close_to_call'}[band(value,error,-tolerance,tolerance)]
+        return {'status':status,'check':'clubhead against the shaft plane','offset_pct':round(value,1),'uncertainty_pct':round(error,1)}
+    if position=='P4':
+        args=(ball,butt,neck,toes,points['hands'])
+        shoulder=lambda ball,butt,neck,toes,hands:100*offset(hands,ball,neck,toes)/math.dist(ball,butt)
+        shaft=lambda ball,butt,neck,toes,hands:100*offset(hands,ball,butt,toes)/math.dist(ball,butt)
+        s,t=shoulder(*args),shaft(*args)
+        error=max(propagate(shoulder,args,point_error),propagate(shaft,args,point_error))
+        upper,lower=band(s,error,-math.inf,tolerance),band(t,error,-tolerance,math.inf)
+        status=('above_shoulder_plane' if upper=='above' else 'below_shaft_plane' if lower=='below'
+                else 'between_planes' if upper==lower=='within' else 'too_close_to_call')
+        return {'status':status,'check':'hands against both planes','shoulder_offset_pct':round(s,1),
+                'shaft_offset_pct':round(t,1),'uncertainty_pct':round(error,1)}
+    args=(ball,toes,points['hosel'],points['butt'])
+    fraction,reach=ground_crossing(points['hosel'],points['butt'],toes,ball)
+    if not (math.isfinite(reach) and reach>1):
+        raise SystemExit(f'{position}: the shaft, extended past the butt end, does not reach the ground line; '
+                         'check that hosel and butt are not swapped.')
+    error=propagate(lambda ball,toes,hosel,butt:ground_crossing(hosel,butt,toes,ball)[0],args,point_error)
+    if not math.isfinite(error):
+        raise SystemExit(f'{position}: the shaft is too close to parallel with the ground line to locate where it points.')
+    status={'below':'steep','above':PLANE_SIDES[position],'within':'on_plane',None:'too_close_to_call'}[band(fraction,error,0,1)]
+    span=100*math.dist(toes,ball)/math.dist(ball,butt)
+    point=(toes[0]+fraction*(ball[0]-toes[0]),toes[1]+fraction*(ball[1]-toes[1]))
+    return {'status':status,'check':'shaft direction against the toes and ball','ground_fraction':round(fraction,2),
+            'uncertainty_fraction':round(error,2),'toes_to_ball_pct':round(span,1),'ground_point':[round(v,1) for v in point]}
+
+
+def read_plane(data, tolerance, point_error, bounds):
+    """Validate the agent's plane marks and calculate a result for each position that gets one."""
+    read_settings(data,('handedness','view','address','positions'),'Plane marks')
+    entry=data['address']
+    if not isinstance(entry,dict) or set(entry)!=set(ADDRESS_POINTS):
+        raise SystemExit(f'address must contain exactly {", ".join(ADDRESS_POINTS)}.')
+    address={k:read_point(entry[k],'P1',k,bounds) for k in ADDRESS_POINTS}
+    ball,butt,neck,toes=(address[k] for k in ADDRESS_POINTS)
+    if len(set(address.values()))<4:
+        raise SystemExit('P1: the address points must all be different.')
+    if (1 if data['handedness']=='right' else -1)*(ball[0]-toes[0])<=0:
+        raise SystemExit('P1: the ball must be on the far side of the toes from the golfer; check the points and handedness '
+                         '(a mirrored video shows the opposite handedness).')
+    if butt[1]>=ball[1]:
+        raise SystemExit('P1: the butt end must be above the ball.')
+    if abs(side_distance(toes,ball,butt))<=3*point_error:
+        raise SystemExit('P1: the toes lie on the shaft plane line; check the points.')
+    if offset(neck,ball,butt,toes)<=3*point_error:
+        raise SystemExit('P1: the base of the neck must be above the shaft plane line, away from the toes.')
+    marks=data['positions']
+    if not isinstance(marks,dict) or set(marks)!=set(PLANE_CHECKS):
+        raise SystemExit(f'positions must contain exactly {", ".join(PLANE_CHECKS)}. '
+                         'P1 is marked under address, and P7-P10 show the lines without a label.')
+    results={'P1':{'status':'reference','club_length_px':round(math.dist(ball,butt),1),'address_points':address}}
+    for position,keys in PLANE_CHECKS.items():
+        item=marks[position]
+        results[position]=read_unreadable(item,position)
+        if results[position]:
+            continue
+        if not isinstance(item,dict) or set(item)!=set(keys):
+            raise SystemExit(f'{position}: give {" and ".join(keys)}, or status "unreadable" and a reason.')
+        points={k:read_point(item[k],position,k,bounds) for k in keys}
+        if len(set(points.values()))<len(keys):
+            raise SystemExit(f'{position}: {" and ".join(keys)} need different points.')
+        results[position]={**plane_check(position,points,address,tolerance,point_error),'points':points}
+    return results
+
+
+def plane_caption(result, tolerance):
+    """Return the headline, its colour and a detail line, or None when a position has no label."""
+    status=result.get('status')
+    if status is None:
+        return None
+    if status=='reference':
+        return 'Plane: lines set at address',SHAFT_PLANE_COLOUR,'White: shaft plane. Pink: shoulder plane.'
+    if status=='unreadable':
+        return 'Plane: not readable','#ffffff',result['reason']
+    headline=f"Plane: {status.replace('_',' ').upper()}",PLANE_COLOURS[status]
+    where=lambda value,line:f"{abs(value):.1f}% {'above' if value>0 else 'below'} {line}"
+    if 'offset_pct' in result:
+        detail=(f"Clubhead {where(result['offset_pct'],'shaft plane')}, ±{result['uncertainty_pct']:.1f}% est. "
+                f"(on plane ±{tolerance:g}%, % of club length)")
+    elif 'shoulder_offset_pct' in result:
+        detail=(f"Hands {where(result['shoulder_offset_pct'],'shoulder plane')}, {where(result['shaft_offset_pct'],'shaft plane')}, "
+                f"±{result['uncertainty_pct']:.1f}% est. (% of club length)")
+    else:
+        fraction,span=result['ground_fraction'],result['toes_to_ball_pct']
+        if fraction>1:
+            spot=f'{(fraction-1)*span:.1f}% of club length beyond the ball'
+        elif fraction<0:
+            spot=f'{-fraction*span:.1f}% of club length inside the toes'
+        else:
+            spot=f'between toes and ball, {fraction:.0%} of the way out'
+        detail=f"Butt points {spot}, ±{result['uncertainty_fraction']*span:.1f}% est."
+    return (*headline,detail)
+
+
+def draw_plane(im, result, address, to_image):
+    """Draw both address lines on every frame, and the marks and measurement for a labelled position."""
+    ball,butt,neck,toes=(to_image(address[k]) for k in ADDRESS_POINTS)
+    width=max(3,round(im.width/400))
+    dash=max(4,round(im.width/160))
+    reach=2*math.hypot(*im.size)
+    def ray(start,through):
+        k=reach/math.dist(start,through)
+        return [start,(start[0]+(through[0]-start[0])*k,start[1]+(through[1]-start[1])*k)]
+    def dashed(a,b):
+        points=dashes(((a[0]+b[0])/2,(a[1]+b[1])/2),tilt((a,b)),math.dist(a,b),dash)
+        return [([points[i],points[i+1]],width*.6) for i in range(0,len(points),2)]
+    for line,colour in ((ray(ball,neck),SHOULDER_PLANE_COLOUR),(ray(ball,butt),SHAFT_PLANE_COLOUR)):
+        stamp(im,'#000000',[(line,width+3)],ss=1)
+        stamp(im,colour,[(line,width)],ss=1)
+    dot=lambda p,colour:(stamp(im,'#000000',[([p],width*2.4+3)]),stamp(im,colour,[([p],width*2.4)]))
+    status=result.get('status')
+    if status=='reference':
+        for p in (ball,butt,neck,toes):
+            dot(p,SHAFT_PLANE_COLOUR)
+        return
+    points={k:to_image(v) for k,v in result.get('points',{}).items()}
+    if not points:
+        return
+    colour=PLANE_COLOURS[status]
+    if 'clubhead' in points:
+        head=points['clubhead']
+        dx,dy=butt[0]-ball[0],butt[1]-ball[1]
+        t=((head[0]-ball[0])*dx+(head[1]-ball[1])*dy)/(dx*dx+dy*dy)
+        foot=(ball[0]+t*dx,ball[1]+t*dy)
+        if math.dist(head,foot)>dash:
+            stamp(im,'#000000',[(s,w+2) for s,w in dashed(head,foot)]); stamp(im,colour,dashed(head,foot))
+        dot(head,colour)
+    elif 'hands' in points:
+        dot(points['hands'],colour)
+    else:
+        ground=to_image(result['ground_point'])
+        stamp(im,'#000000',[([toes,ball],width+3)]); stamp(im,SHAFT_PLANE_COLOUR,[([toes,ball],width)])
+        stamp(im,'#000000',[([points['hosel'],points['butt']],width+3)]+[(s,w+2) for s,w in dashed(points['butt'],ground)])
+        stamp(im,colour,[([points['hosel'],points['butt']],width)]+dashed(points['butt'],ground))
+        for p in (points['hosel'],points['butt'],ground):
+            dot(p,colour)
+
+
+def load_plane(path, tolerance, point_error, bounds):
+    if tolerance<0 or point_error<=0:
+        raise SystemExit('Plane tolerance must be >=0 and point error must be >0.')
+    try:
+        data=json.loads(path.read_text())
+    except (OSError,ValueError) as error:
+        raise SystemExit(f'Could not read plane marks from {path}: {error}')
+    return read_plane(data,tolerance,point_error,bounds)
+
+
+def write_plane(exports, results, crop, scale, size, tile_width, square, tolerance, point_error):
+    to_image=lambda point:((point[0]-crop[0])*scale,(point[1]-crop[1])*scale)
+    address=results['P1']['address_points']
+    captions=[plane_caption(results.get(f'P{i}',{}),tolerance) for i in range(1,11)]
+    write_annotated(exports,'plane',lambda key,im:draw_plane(im,results.get(key,{}),address,to_image),captions,size,tile_width,square,{
+        'measurement':'2D image positions against lines fixed at address; assumes a stationary camera; not a true 3D swing plane',
+        'units':'percent of the club length at address (ball to butt end) in the image',
+        'offset_sign':'positive is above the line, away from the toes',
+        'ground_fraction':'where the extended shaft meets the ground line: 0 at the toes, 1 at the ball',
+        'plane_tolerance_pct':tolerance,'point_error_px':point_error,'positions':results})
 
 
 def main():
@@ -398,17 +643,25 @@ def main():
     p.add_argument('--grid-tile-width',type=int,default=816); p.add_argument('--square-grid',action='store_true')
     p.add_argument('--clubface',type=Path,metavar='MARKS.json',help='also write a clubface check to a clubface folder; off by default')
     p.add_argument('--neutral-tolerance',type=float,help=f'with --clubface: neutral band in degrees (default {DEFAULT_TOLERANCE:g})')
-    p.add_argument('--point-error',type=float,help=f'with --clubface: marking precision in source pixels (default {DEFAULT_POINT_ERROR:g})')
+    p.add_argument('--plane',type=Path,metavar='MARKS.json',help='also write a swing-plane check to a plane folder; off by default')
+    p.add_argument('--plane-tolerance',type=float,help=f'with --plane: on-plane band in percent of club length (default {DEFAULT_PLANE_TOLERANCE:g})')
+    p.add_argument('--point-error',type=float,help=f'with --clubface or --plane: marking precision in source pixels (default {DEFAULT_POINT_ERROR:g})')
     p=sub.add_parser('zoom'); p.add_argument('work',type=Path); p.add_argument('frame',type=int); p.add_argument('out',type=Path)
     p.add_argument('--box',type=int,nargs=4); p.add_argument('--long-side',type=int,default=1400)
     a=parser.parse_args()
     if a.command=='prepare': prepare(a.video,a.work)
     elif a.command=='export':
-        if not a.clubface and (a.neutral_tolerance is not None or a.point_error is not None):
-            parser.error('--neutral-tolerance and --point-error need --clubface')
+        if not a.clubface and a.neutral_tolerance is not None:
+            parser.error('--neutral-tolerance needs --clubface')
+        if not a.plane and a.plane_tolerance is not None:
+            parser.error('--plane-tolerance needs --plane')
+        if not (a.clubface or a.plane) and a.point_error is not None:
+            parser.error('--point-error needs --clubface or --plane')
         tolerance=DEFAULT_TOLERANCE if a.neutral_tolerance is None else a.neutral_tolerance
         point_error=DEFAULT_POINT_ERROR if a.point_error is None else a.point_error
-        export(a.work,a.selections,a.out,a.crop,a.scale,a.grid_tile_width,a.square_grid,a.clubface,tolerance,point_error)
+        plane_tolerance=DEFAULT_PLANE_TOLERANCE if a.plane_tolerance is None else a.plane_tolerance
+        export(a.work,a.selections,a.out,a.crop,a.scale,a.grid_tile_width,a.square_grid,a.clubface,tolerance,point_error,
+               a.plane,plane_tolerance)
     else: zoom(a.work,a.frame,a.out,a.box,a.long_side)
 
 if __name__=='__main__': main()

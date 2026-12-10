@@ -40,6 +40,45 @@ def marks():
         'P6': {'status': 'unreadable', 'reason': 'Clubhead hidden behind the forearm'}}}
 
 
+ADDRESS = {'ball': (220, 330), 'butt': (150, 230), 'neck': (120, 140), 'toes': (150, 335)}
+
+
+def along(t, off, address=ADDRESS):
+    """A point t club lengths up the shaft plane from the ball, off club lengths above it (away from the toes)."""
+    ball, butt, toes = address['ball'], address['butt'], address['toes']
+    length = math.dist(ball, butt)
+    ux, uy = (butt[0] - ball[0]) / length, (butt[1] - ball[1]) / length
+    normal = (-uy, ux)
+    if swing.offset((ball[0] + normal[0], ball[1] + normal[1]), ball, butt, toes) < 0:
+        normal = (uy, -ux)
+    return (ball[0] + (t * ux + off * normal[0]) * length, ball[1] + (t * uy + off * normal[1]) * length)
+
+
+def pointing_at(fraction, hosel=(130, 60), address=ADDRESS):
+    """Hosel and butt points for a shaft whose extension meets the ground at a fraction from the toes to the ball."""
+    toes, ball = address['toes'], address['ball']
+    ground = (toes[0] + fraction * (ball[0] - toes[0]), toes[1] + fraction * (ball[1] - toes[1]))
+    return {'hosel': hosel, 'butt': (hosel[0] + .6 * (ground[0] - hosel[0]), hosel[1] + .6 * (ground[1] - hosel[1]))}
+
+
+def plane_marks():
+    """Valid plane marks: P2 outside, P3 on plane, P4 between the planes, P5 shallow, P6 unreadable."""
+    listed = lambda points: {k: [round(v, 3) for v in p] for k, p in points.items()}
+    return {'handedness': 'right', 'view': 'down_the_line', 'address': listed(ADDRESS), 'positions': {
+        'P2': listed({'clubhead': along(1.2, .2)}), 'P3': listed(pointing_at(.5)),
+        'P4': listed({'hands': along(1.4, .12)}), 'P5': listed(pointing_at(1.6)),
+        'P6': {'status': 'unreadable', 'reason': 'Clubhead lost in motion blur'}}}
+
+
+def mirrored(data):
+    flip = lambda value: [SIZE[0] - value[0], value[1]] if isinstance(value, list) else value
+    data = json.loads(json.dumps(data))
+    data['handedness'] = 'left'
+    data['address'] = {k: flip(v) for k, v in data['address'].items()}
+    data['positions'] = {p: {k: flip(v) for k, v in e.items()} for p, e in data['positions'].items()}
+    return data
+
+
 class Geometry(unittest.TestCase):
     def test_tilt_is_clockwise_from_vertical_and_ignores_direction(self):
         self.assertAlmostEqual(swing.tilt(((0, 10), (0, 0))), 0)
@@ -152,6 +191,104 @@ class ReadAnnotations(unittest.TestCase):
         self.rejected(data, 'reason')
 
 
+class Plane(unittest.TestCase):
+    def check(self, position, points, expected, tolerance=5):
+        result = swing.plane_check(position, points, ADDRESS, tolerance, .1)
+        self.assertEqual(result['status'], expected, result)
+        flipped = {k: (SIZE[0] - x, y) for k, (x, y) in points.items()}
+        flipped_address = {k: (SIZE[0] - x, y) for k, (x, y) in ADDRESS.items()}
+        self.assertEqual(swing.plane_check(position, flipped, flipped_address, tolerance, .1)['status'], expected)
+        return result
+
+    def test_band_needs_the_whole_error_range_on_one_side(self):
+        self.assertEqual(swing.band(.5, .1, 0, 1), 'within')
+        self.assertEqual(swing.band(-.2, .1, 0, 1), 'below')
+        self.assertEqual(swing.band(1.2, .1, 0, 1), 'above')
+        self.assertIsNone(swing.band(.95, .1, 0, 1))
+
+    def test_clubhead_against_the_shaft_plane_at_p2_and_p6(self):
+        self.assertEqual(self.check('P2', {'clubhead': along(1.2, .2)}, 'outside')['offset_pct'], 20)
+        self.check('P2', {'clubhead': along(1.2, -.2)}, 'inside')
+        self.check('P2', {'clubhead': along(1.2, .01)}, 'on_plane')
+        self.check('P6', {'clubhead': along(1.2, .2)}, 'steep')
+        self.check('P6', {'clubhead': along(1.2, -.2)}, 'shallow')
+        self.check('P6', {'clubhead': along(1.2, .05)}, 'too_close_to_call')
+
+    def test_tolerance_widens_the_on_plane_band(self):
+        self.check('P2', {'clubhead': along(1.2, .2)}, 'on_plane', tolerance=25)
+
+    def test_where_the_shaft_points_at_p3_and_p5(self):
+        self.assertAlmostEqual(self.check('P3', pointing_at(.5), 'on_plane')['ground_fraction'], .5, places=2)
+        self.check('P3', pointing_at(1.6), 'flat')
+        self.check('P3', pointing_at(-.6), 'steep')
+        self.check('P5', pointing_at(1.6), 'shallow')
+        self.check('P5', pointing_at(-.6), 'steep')
+        self.check('P5', pointing_at(1.0), 'too_close_to_call')
+
+    def test_hands_at_the_top_against_both_planes(self):
+        self.check('P4', {'hands': along(1.4, .12)}, 'between_planes')
+        self.check('P4', {'hands': along(1.4, .6)}, 'above_shoulder_plane')
+        self.check('P4', {'hands': along(1.4, -.2)}, 'below_shaft_plane')
+        self.check('P4', {'hands': along(1.4, -.05)}, 'too_close_to_call')
+
+    def test_a_reversed_shaft_stops_the_run(self):
+        points = pointing_at(.5)
+        with self.assertRaisesRegex(SystemExit, 'swapped'):
+            swing.plane_check('P3', {'hosel': points['butt'], 'butt': points['hosel']}, ADDRESS, 5, .1)
+
+    def test_a_shaft_parallel_to_the_ground_stops_the_run(self):
+        with self.assertRaisesRegex(SystemExit, 'ground line'):
+            swing.plane_check('P3', {'hosel': (60, 100), 'butt': (130, 95)}, ADDRESS, 5, .1)
+
+
+class ReadPlane(unittest.TestCase):
+    def rejected(self, data, message):
+        with self.assertRaisesRegex(SystemExit, message):
+            swing.read_plane(data, 5, 1, BOUNDS)
+
+    def test_valid_marks_and_their_mirror_image_agree(self):
+        results = swing.read_plane(plane_marks(), 5, .1, BOUNDS)
+        self.assertEqual({p: r['status'] for p, r in results.items()},
+                         {'P1': 'reference', 'P2': 'outside', 'P3': 'on_plane', 'P4': 'between_planes', 'P5': 'shallow', 'P6': 'unreadable'})
+        flipped = swing.read_plane(mirrored(plane_marks()), 5, .1, BOUNDS)
+        self.assertEqual({p: r['status'] for p, r in flipped.items()}, {p: r['status'] for p, r in results.items()})
+
+    def test_wrong_handedness_is_caught(self):
+        data = plane_marks()
+        data['handedness'] = 'left'
+        self.rejected(data, 'handedness')
+
+    def test_address_points_must_make_sense(self):
+        for key, value, message in (('butt', [150, 340], 'above the ball'), ('neck', [100, 300], 'neck'),
+                                    ('toes', [185, 280], 'toes lie on'), ('neck', [220, 330], 'different')):
+            data = plane_marks()
+            data['address'][key] = value
+            self.rejected(data, message)
+        data = plane_marks()
+        del data['address']['toes']
+        self.rejected(data, 'address must contain exactly')
+
+    def test_positions_must_match_the_checks(self):
+        for position in ('P1', 'P7', 'P8'):
+            data = plane_marks()
+            data['positions'][position] = {'hands': [10, 10]}
+            self.rejected(data, 'positions must contain exactly')
+        data = plane_marks()
+        data['positions']['P2'] = {'hands': [10, 10]}
+        self.rejected(data, 'P2: give clubhead')
+        data = plane_marks()
+        data['positions']['P6'] = {'status': 'unreadable', 'reason': ''}
+        self.rejected(data, 'reason')
+
+    def test_settings_are_checked(self):
+        data = plane_marks()
+        data['view'] = 'face_on'
+        self.rejected(data, 'down_the_line')
+        data = plane_marks()
+        del data['address']
+        self.rejected(data, 'Plane marks must contain exactly')
+
+
 class Commands(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -171,6 +308,63 @@ class Commands(unittest.TestCase):
         self.selections.write_text(json.dumps({f'P{i}': i for i in range(1, 11)}))
         self.annotations = self.root / 'annotations.json'
         self.annotations.write_text(json.dumps(marks()))
+        self.plane = self.root / 'plane.json'
+        self.plane.write_text(json.dumps(plane_marks()))
+
+    def changed(self, out, folder, name):
+        with Image.open(out / folder / name) as a, Image.open(out / name) as b:
+            return ImageChops.difference(a.convert('L'), b.convert('L')).getextrema()[1] > 24
+
+    def test_plane_flag_adds_a_folder_and_keeps_the_clean_set_identical(self):
+        (self.root / 'plain').mkdir()
+        swing.export(self.work, self.selections, self.root / 'plain' / 'run', None, 2, 200, False)
+        plain = {p.name: p.read_bytes() for p in (self.root / 'plain' / 'run').iterdir()}
+        out = self.cli('--plane', str(self.plane), '--point-error', '.1')
+        self.assertEqual(plain, {p.name: p.read_bytes() for p in out.iterdir() if p.is_file()})
+        self.assertEqual({p.name for p in (out / 'plane').iterdir()},
+                         {f'P{i:02d}.jpg' for i in range(1, 11)} | {'P1-P10.jpg', 'plane_manifest.json'})
+        self.assertFalse((out / 'clubface').exists())
+        saved = json.loads((out / 'plane' / 'plane_manifest.json').read_text())
+        self.assertEqual(saved['plane_tolerance_pct'], 5)
+        self.assertEqual(saved['positions']['P2']['status'], 'outside')
+        # The address lines are drawn on every frame, including the unlabelled P7-P10.
+        for i in range(1, 11):
+            self.assertTrue(self.changed(out, 'plane', f'P{i:02d}.jpg'), i)
+
+    def test_plane_and_clubface_write_separate_folders(self):
+        out = self.cli('--plane', str(self.plane), '--clubface', str(self.annotations), '--point-error', '.1')
+        self.assertTrue((out / 'plane' / 'plane_manifest.json').exists())
+        self.assertTrue((out / 'clubface' / 'clubface_manifest.json').exists())
+
+    def test_plane_tolerance_reaches_the_verdict_and_needs_the_flag(self):
+        out = self.cli('--plane', str(self.plane), '--point-error', '.1', '--plane-tolerance', '30')
+        saved = json.loads((out / 'plane' / 'plane_manifest.json').read_text())
+        self.assertEqual(saved['positions']['P2']['status'], 'on_plane')
+        for extra in (('--plane-tolerance', '5'), ('--clubface', str(self.annotations), '--plane-tolerance', '5'),
+                      ('--plane', str(self.plane), '--neutral-tolerance', '5')):
+            with mock.patch('sys.stderr'), self.assertRaises(SystemExit):
+                self.cli(*extra)
+
+    def test_bad_plane_marks_leave_no_output(self):
+        data = plane_marks()
+        data['handedness'] = 'left'
+        self.plane.write_text(json.dumps(data))
+        with self.assertRaisesRegex(SystemExit, 'handedness'):
+            self.cli('--plane', str(self.plane), '--clubface', str(self.annotations))
+        self.plane.write_text('not json')
+        with self.assertRaisesRegex(SystemExit, 'Could not read plane'):
+            self.cli('--plane', str(self.plane))
+        self.assertFalse((self.root / 'exports').exists())
+
+    def test_plane_marks_land_where_crop_and_scale_put_them(self):
+        crop = [20, 40, 280, 380]
+        out = self.root / 'exports'
+        swing.export(self.work, self.selections, out, crop, 3, 200, False, None, 3, .1, self.plane, 5)
+        head = plane_marks()['positions']['P2']['clubhead']
+        with Image.open(out / 'plane' / 'P02.jpg') as image:
+            pixel = image.convert('RGB').getpixel((round((head[0] - crop[0]) * 3), round((head[1] - crop[1]) * 3)))
+        expected = Image.new('RGB', (1, 1), swing.PLANE_COLOURS['outside']).getpixel((0, 0))
+        self.assertLess(max(abs(a - b) for a, b in zip(pixel, expected)), 40)
 
     def export(self, crop=None, scale=2, square=False, clubface=True, tolerance=3, point_error=.1):
         out = self.root / 'exports'

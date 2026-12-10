@@ -392,6 +392,26 @@ python skills/golf-p-positions/scripts/swing.py export work work/selections.json
 
 The neutral band defaults to ±3° and can be changed by adding `--neutral-tolerance`. A position is called only when its whole estimated error range is on one side of the neutral boundary. Use a clip of at least 1080p with a fast shutter: on a head about 25 pixels across, the error alone is about ±3°, so a neutral result is out of reach.
 
+### Optional swing-plane check (down-the-line footage)
+
+Also off by default. Mark four points at address (ball, butt end of the grip, base of the neck and the toes) plus a few points at P2–P6 in `plane.json` (see [SKILL.md](skills/golf-p-positions/SKILL.md#optional-swing-plane-check---plane) for the format), then export with `--plane` into a new, empty folder. The annotated copies go in `output/plane/`, separate from any `clubface` folder:
+
+```sh
+python skills/golf-p-positions/scripts/swing.py export work work/selections.json output --plane work/plane.json
+```
+
+The shaft plane (ball through the butt end) and shoulder plane (ball through the base of the neck) are fixed at address and drawn on all ten frames.
+
+| Position | Marked | Result |
+|---|---|---|
+| P2 | Clubhead | Outside, on plane or inside the shaft plane |
+| P3, P5 | Two points on the shaft | Butt points inside the toes (steep), between toes and ball (on plane), or beyond the ball (flat at P3, shallow at P5) |
+| P4 | Hands | Above the shoulder plane, between the planes, or below the shaft plane |
+| P6 | Clubhead | Steep, on plane or shallow against the shaft plane |
+| P7–P10 | None | Lines only |
+
+The shaft is far longer in the image than the clubhead, so these marks are much less sensitive to pixel error than the clubface check. The camera must be on a tripod: the lines are fixed in pixels from address. They show the plane edge-on only from behind the ball, on the target line, at about hand height. From elsewhere, points nearer the camera shift, the clubhead at P2 and P6 most of all. `--plane-tolerance` sets the on-plane band in percent of club length (default 5).
+
 ### Run the tests
 
 ```sh
@@ -419,7 +439,7 @@ The optional viewpoint-normalization experiment shown in the diagram is **not in
 - `P1-P10.jpg` — labeled two-column, five-row collage
 - `selection_manifest.json` — frame indices, timestamps when available, and output dimensions
 
-Only if you add `--clubface`, a `clubface` folder is also created, with annotated copies of all eleven images and `clubface_manifest.json`, which records each position's result and the settings used.
+Only if you add `--clubface`, a `clubface` folder is also created, with annotated copies of all eleven images and `clubface_manifest.json`, which records each position's result and the settings used. Likewise `--plane` creates a `plane` folder with `plane_manifest.json`.
 
 ## Limitations
 
@@ -427,6 +447,7 @@ Only if you add `--clubface`, a `clubface` folder is also created, with annotate
 - It does not automatically trim a long recording or distinguish practice swings. Trim the recording to a single swing first.
 - Upscaling increases pixel count, not the original captured detail.
 - The clubface check is a 2D visual comparison from hand-marked points, not a true 3D face angle or a coaching verdict. Its error estimate covers marking precision only, so a misplaced point can still give a confident, wrong result. P3 and P5 are not measured because, when the shaft lies nearly flat to the camera, turning the face barely moves the line in the image and the direction can reverse. It has not been validated against a launch monitor or motion capture.
+- The swing-plane check is likewise a 2D comparison from hand-marked points against lines fixed at address. It needs a stationary camera and is sensitive to camera position, especially for the clubhead at P2 and P6. It has not been validated against motion capture.
 - This preserves the captured camera angle; it does not perform 3D reconstruction or viewpoint correction.
 - The tall collage may be cropped in X's timeline preview. Open the image to view the complete sequence.
 - Use videos you have permission to process and share. The example images are extracted frames; the original source video is not included.

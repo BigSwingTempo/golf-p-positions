@@ -1,6 +1,6 @@
 ---
 name: golf-p-positions
-description: Extract the ten golf swing checkpoints P1–P10 from a user-provided swing video, using numbered contact sheets and multimodal visual reasoning, then export consistent, sharpened, upscaled stills and a labeled swing collage. Can also draw a clubface check (open, neutral or closed) on down-the-line footage, only when explicitly requested. Use for requests to extract or share golf swing positions, not for general swing coaching or generated swing imagery.
+description: Extract the ten golf swing checkpoints P1–P10 from a user-provided swing video, using numbered contact sheets and multimodal visual reasoning, then export consistent, sharpened, upscaled stills and a labeled swing collage. Can also draw a clubface check (open, neutral or closed) or swing-plane lines with on-plane labels on down-the-line footage, only when explicitly requested. Use for requests to extract or share golf swing positions, not for general swing coaching or generated swing imagery.
 ---
 
 # Golf P-position extraction
@@ -90,6 +90,8 @@ python scripts/swing.py zoom /path/to/workdir FRAME /path/to/workdir/zoom/p2-ful
 python scripts/swing.py zoom /path/to/workdir FRAME /path/to/workdir/zoom/p2-head.png --box LEFT TOP RIGHT BOTTOM
 ```
 
+`zoom` will not overwrite an existing file, so give each image a new name.
+
 **Mark the clubface** from heel to toe, using the leading edge if it is clearly visible and otherwise the head's heel-to-toe outline. A clearly identified sole edge can stand in for the leading edge, because the two run roughly parallel. Mark a position as unreadable if the heel or toe is hidden, blurred or blended into the background, if you cannot tell which edge you are looking at, or if you cannot tell which way the head is oriented. The script's error estimate only covers pixel precision, so a guessed point can produce a confident, wrong verdict. Do not mistake a sunlit shaft crossing the head for the leading edge; a stripe that lines up with the hands is probably the shaft.
 
 Write `annotations.json` with an entry for each of P2, P4 and P6, and no others (numbers are illustrative only). `handedness` is how the golfer appears in the video, so a mirrored video of a right-handed golfer is `left`:
@@ -117,6 +119,53 @@ python scripts/swing.py export /path/to/workdir /path/to/workdir/selections.json
 **How results are decided.** Open means the clubface line is rotated from the reference toward vertical in the image, and closed means rotated toward horizontal. The script combines the estimated error of both lines. It says neutral or open/closed only when the whole error range is on one side of the neutral boundary, and otherwise says too close to call. On low-resolution clips, a neutral result may be impossible; report that rather than working around it.
 
 **Verify and report.** Open every image in the `clubface` folder and confirm the lines sit on the clubhead and the body, and that the caption band does not hide them. Report each result as a 2D visual check. Do not present these results as coaching advice or as a measurement of true face angle.
+
+### Optional swing-plane check (`--plane`)
+
+**This is off by default.** Do not mark points, run this check or offer a verdict unless the user explicitly asks for `--plane`, plane lines or an on-plane check. It adds a separate `plane` folder and does not change the clean images or the `clubface` folder; both flags can be used together. It supports down-the-line footage only.
+
+**The camera must not move.** Two lines are fixed from address in source pixels and drawn on all ten frames, so they only mean something if the camera is still. Before marking, compare a fixed background feature (a tree, a post, a horizon edge) across P1, P4 and P10. If it shifts by more than a couple of source pixels, tell the user and skip this check. The lines show the plane edge-on only when the camera is behind the ball on the target line, at about hand height; a camera behind the hands or low to the ground shifts points closer to the camera, most of all the clubhead at P2 and P6. Mention the camera position when you report.
+
+The result is a 2D position in the image against lines set at address, not a 3D swing plane. You mark points; the script calculates every distance and label. Never state or change a verdict yourself, and never adjust points to reach a particular result. Distances are in percent of the club length at address (ball to butt end, in the image), so they do not depend on resolution.
+
+| Position | Points to mark | Result |
+|---|---|---|
+| P1 | `address`: `ball`, `butt` (grip end), `neck` (base of neck), `toes` (front of the toes, at ground level) | Sets the shaft plane (ball through butt, white) and the shoulder plane (ball through base of neck, pink) |
+| P2 | `clubhead` (middle of the head) | Above the shaft plane = outside, below = inside, otherwise on plane |
+| P3 | `hosel`, `butt`: two points on the shaft's centre line | Where the shaft, extended past the butt, meets the ground line: inside the toes = steep, between toes and ball = on plane, beyond the ball = flat |
+| P4 | `hands` (middle of the grip in the hands) | Above the shoulder plane, between the planes, or below the shaft plane |
+| P5 | `hosel`, `butt` | As P3, but beyond the ball = shallow |
+| P6 | `clubhead` | Above the shaft plane = steep, below = shallow, otherwise on plane |
+| P7–P10 | None | Lines drawn, no label |
+
+Read coordinates with `zoom`, exactly as for the clubface check. If the ball is hidden at address, use the middle of the clubhead's leading edge. If the very end of the grip is hidden in the hands, use a point on the grip's centre line just outside the hands; any two well-separated points on the shaft's centre line define its direction. At P3 and P5, mark the hosel rather than the middle of the clubhead, because the head sits off the shaft line. Mark a position unreadable if a point is hidden or blurred beyond locating it. If an address point cannot be read, skip the whole plane check.
+
+Write `plane.json` with the address points and an entry for each of P2–P6, and no others (numbers are illustrative only):
+
+```json
+{
+  "handedness": "right",
+  "view": "down_the_line",
+  "address": {"ball": [386, 528], "butt": [237, 400], "neck": [245, 272], "toes": [242, 560]},
+  "positions": {
+    "P2": {"clubhead": [280, 385]},
+    "P3": {"hosel": [99, 154], "butt": [200, 295]},
+    "P4": {"hands": [185, 252]},
+    "P5": {"status": "unreadable", "reason": "Shaft lost in motion blur"},
+    "P6": {"clubhead": [202, 342]}
+  }
+}
+```
+
+Then export into a new, empty directory. If the marks have a mistake (for example the ball on the wrong side of the toes for the stated handedness, or hosel and butt swapped), the script stops before writing anything:
+
+```sh
+python scripts/swing.py export /path/to/workdir /path/to/workdir/selections.json /path/to/output --plane /path/to/workdir/plane.json
+```
+
+`--plane-tolerance` sets the on-plane band for P2, P4 and P6 in percent of club length (default 5). P3 and P5 use the toes and ball as their band. `--point-error` is shared with the clubface check. As there, a label is given only when the whole estimated error range is on one side of a boundary; otherwise the result is too close to call. Settings and results are recorded in `plane/plane_manifest.json`.
+
+**Verify and report.** Open every image in the `plane` folder. Confirm the white line runs up the shaft and the pink line through the base of the neck at P1, that the lines stay put against the background in every frame, and that each mark sits on the clubhead, hands or shaft. Report each result as a 2D visual check with the camera position caveat. Do not present the labels as coaching advice: for example, many good players look shallow at P5.
 
 ### Mobile ChatGPT delivery (preferred; attempt after validated export)
 
