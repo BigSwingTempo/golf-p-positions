@@ -369,6 +369,35 @@ python skills/golf-p-positions/scripts/swing.py export work work/selections.json
 
 Use fresh working/output directories for each run. Optional flags include `--crop LEFT TOP RIGHT BOTTOM`, `--scale`, `--grid-tile-width`, and `--square-grid`. Use a common crop only when the golfer and club remain visible in all ten frames.
 
+### Optional clubface check (down-the-line footage)
+
+This is off by default: a standard run produces only the ten images, the collage and the selection manifest. To also draw the clubface line and label it open, neutral or closed, first read point coordinates from an enlarged frame with a pixel grid:
+
+```sh
+python skills/golf-p-positions/scripts/swing.py zoom work 20 work/zoom/p2-head.png --box 230 330 330 430
+```
+
+Record the points in `annotations.json` (see [SKILL.md](skills/golf-p-positions/SKILL.md#optional-clubface-check---clubface) for the format), then export with `--clubface` into a new, empty folder. The clean images are written as usual, and the annotated copies go in `output/clubface/`:
+
+```sh
+python skills/golf-p-positions/scripts/swing.py export work work/selections.json output --clubface work/annotations.json
+```
+
+| Position | Compared with | Result |
+|---|---|---|
+| P2, P6 | Spine | Open, neutral, closed or too close to call |
+| P4 | Lead forearm | Open, neutral, closed or too close to call |
+| P1, P3, P5, P7 | None | Not measurable from this view |
+| P8–P10 | None | No label |
+
+The neutral band defaults to ±3° and can be changed by adding `--neutral-tolerance`. A position is called only when its whole estimated error range is on one side of the neutral boundary. Use a clip of at least 1080p with a fast shutter: on a head about 25 pixels across, the error alone is about ±3°, so a neutral result is out of reach.
+
+### Run the tests
+
+```sh
+python -m unittest discover tests
+```
+
 ---
 
 ## How the workflow works
@@ -390,11 +419,14 @@ The optional viewpoint-normalization experiment shown in the diagram is **not in
 - `P1-P10.jpg` — labeled two-column, five-row collage
 - `selection_manifest.json` — frame indices, timestamps when available, and output dimensions
 
+Only if you add `--clubface`, a `clubface` folder is also created, with annotated copies of all eleven images and `clubface_manifest.json`, which records each position's result and the settings used.
+
 ## Limitations
 
 - This is a proof of concept, not a validated biomechanical measurement system. Visual frame selection may be wrong, particularly near impact or when the club is blurred or obscured.
 - It does not automatically trim a long recording or distinguish practice swings. Trim the recording to a single swing first.
 - Upscaling increases pixel count, not the original captured detail.
+- The clubface check is a 2D visual comparison from hand-marked points, not a true 3D face angle or a coaching verdict. Its error estimate covers marking precision only, so a misplaced point can still give a confident, wrong result. P3 and P5 are not measured because, when the shaft lies nearly flat to the camera, turning the face barely moves the line in the image and the direction can reverse. It has not been validated against a launch monitor or motion capture.
 - This preserves the captured camera angle; it does not perform 3D reconstruction or viewpoint correction.
 - The tall collage may be cropped in X's timeline preview. Open the image to view the complete sequence.
 - Use videos you have permission to process and share. The example images are extracted frames; the original source video is not included.

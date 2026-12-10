@@ -1,6 +1,6 @@
 ---
 name: golf-p-positions
-description: Extract the ten golf swing checkpoints P1–P10 from a user-provided swing video, using numbered contact sheets and multimodal visual reasoning, then export consistent, sharpened, upscaled stills and a labeled swing collage. Use for requests to extract or share golf swing positions, not for swing coaching or generated swing imagery.
+description: Extract the ten golf swing checkpoints P1–P10 from a user-provided swing video, using numbered contact sheets and multimodal visual reasoning, then export consistent, sharpened, upscaled stills and a labeled swing collage. Can also draw a clubface check (open, neutral or closed) on down-the-line footage, only when explicitly requested. Use for requests to extract or share golf swing positions, not for general swing coaching or generated swing imagery.
 ---
 
 # Golf P-position extraction
@@ -68,6 +68,55 @@ The script exports ten individual JPEGs (`P01.jpg`–`P10.jpg`) at 3× source/cr
 ## 4. Verify and deliver
 
 Open the final collage and inspect every position for ordering, consistent crop, and clipped body/club. Confirm ten files and the selected timestamps in `selection_manifest.json`. If a selection is wrong, revise the JSON and re-export into a fresh directory. Return the individual images and collage using the delivery mode below. Mention source frame rate/resolution, output resolution, and any approximate positions. Do not claim that visual selection is mathematically verified or that the enhanced images are native higher-resolution captures. Do not use generated swing images as substitutes.
+
+### Optional clubface check (`--clubface`)
+
+**This is off by default.** A standard run produces only the ten images, the collage and the selection manifest. Do not mark points, run this check or offer a verdict unless the user explicitly asks for `--clubface`, clubface lines or an open/closed check. It adds a separate `clubface` folder inside the output directory and does not change the clean images. It supports down-the-line footage only: if the clip is from another angle, tell the user and skip it.
+
+The result is a 2D image angle compared with a body line, not a true 3D clubface angle. You mark points; the script calculates every angle and label. Never state or change a verdict yourself, and never adjust points to reach a particular result.
+
+| Position | Reference line to mark | Result |
+|---|---|---|
+| P2, P6 | Spine: mid-hip to base of neck | Open, neutral, closed or too close to call |
+| P4 | Lead forearm: elbow to wrist | Open, neutral, closed or too close to call |
+| P1, P7 | None: do not mark | Always "not measurable", because the face points away from the camera and the ground angle is foreshortened |
+| P3, P5 | None: do not mark | Always "not measurable", because the shaft can lie flat to the camera, where turning the face barely moves the line in the image and the direction can reverse |
+| P8, P9, P10 | None: do not mark | No label |
+
+**Read coordinates from a grid.** Do not estimate them from contact sheets or exports. Use each position's source frame number from `selections.json`. Coordinates are source-frame pixels, including when the export used `--crop`. Look at the whole frame first, then enlarge the clubhead and the reference line separately:
+
+```sh
+python scripts/swing.py zoom /path/to/workdir FRAME /path/to/workdir/zoom/p2-full.png
+python scripts/swing.py zoom /path/to/workdir FRAME /path/to/workdir/zoom/p2-head.png --box LEFT TOP RIGHT BOTTOM
+```
+
+**Mark the clubface** from heel to toe, using the leading edge if it is clearly visible and otherwise the head's heel-to-toe outline. A clearly identified sole edge can stand in for the leading edge, because the two run roughly parallel. Mark a position as unreadable if the heel or toe is hidden, blurred or blended into the background, if you cannot tell which edge you are looking at, or if you cannot tell which way the head is oriented. The script's error estimate only covers pixel precision, so a guessed point can produce a confident, wrong verdict. Do not mistake a sunlit shaft crossing the head for the leading edge; a stripe that lines up with the hands is probably the shaft.
+
+Write `annotations.json` with an entry for each of P2, P4 and P6, and no others (numbers are illustrative only). `handedness` is how the golfer appears in the video, so a mirrored video of a right-handed golfer is `left`:
+
+```json
+{
+  "handedness": "right",
+  "view": "down_the_line",
+  "positions": {
+    "P2": {"clubface": {"heel": [273, 389], "toe": [287, 372]}, "reference": {"start": [175, 360], "end": [228, 275]}},
+    "P4": {"status": "unreadable", "reason": "Clubhead blends into the dark trees"},
+    "P6": {"status": "unreadable", "reason": "Hosel hidden behind the forearm"}
+  }
+}
+```
+
+Then export with the marks, using a new, empty output directory. If the marks have a mistake, the script stops before writing anything:
+
+```sh
+python scripts/swing.py export /path/to/workdir /path/to/workdir/selections.json /path/to/output --clubface /path/to/workdir/annotations.json
+```
+
+`--neutral-tolerance` sets the neutral band in degrees (default 3). `--point-error` sets the assumed marking precision in source pixels (default 1). Both work only with `--clubface`, and are recorded in `clubface/clubface_manifest.json` along with each position's result.
+
+**How results are decided.** Open means the clubface line is rotated from the reference toward vertical in the image, and closed means rotated toward horizontal. The script combines the estimated error of both lines. It says neutral or open/closed only when the whole error range is on one side of the neutral boundary, and otherwise says too close to call. On low-resolution clips, a neutral result may be impossible; report that rather than working around it.
+
+**Verify and report.** Open every image in the `clubface` folder and confirm the lines sit on the clubhead and the body, and that the caption band does not hide them. Report each result as a 2D visual check. Do not present these results as coaching advice or as a measurement of true face angle.
 
 ### Mobile ChatGPT delivery (preferred; attempt after validated export)
 
