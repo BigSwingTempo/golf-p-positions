@@ -61,10 +61,14 @@ def pointing_at(fraction, hosel=(130, 60), address=ADDRESS):
     return {'hosel': hosel, 'butt': (hosel[0] + .6 * (ground[0] - hosel[0]), hosel[1] + .6 * (ground[1] - hosel[1]))}
 
 
+CLUB_LENGTH = math.dist(ADDRESS['ball'], ADDRESS['butt'])
+
+
 def plane_marks():
     """Valid plane marks: P2 outside, P3 on plane, P4 between the planes, P5 shallow, P6 unreadable."""
     listed = lambda points: {k: [round(v, 3) for v in p] for k, p in points.items()}
-    return {'handedness': 'right', 'view': 'down_the_line', 'address': listed(ADDRESS), 'positions': {
+    return {'handedness': 'right', 'view': 'down_the_line', 'address': listed(ADDRESS),
+            'camera': {'feature': 'fence post', 'shift_px': 1, 'frames': ['P1', 'P10']}, 'positions': {
         'P2': listed({'clubhead': along(1.2, .2)}), 'P3': listed(pointing_at(.5)),
         'P4': listed({'hands': along(1.4, .12)}), 'P5': listed(pointing_at(1.6)),
         'P6': {'status': 'unreadable', 'reason': 'Clubhead lost in motion blur'}}}
@@ -249,7 +253,7 @@ class ReadPlane(unittest.TestCase):
     def test_valid_marks_and_their_mirror_image_agree(self):
         results = swing.read_plane(plane_marks(), 5, .1, BOUNDS)
         self.assertEqual({p: r['status'] for p, r in results.items()},
-                         {'P1': 'reference', 'P2': 'outside', 'P3': 'on_plane', 'P4': 'between_planes', 'P5': 'shallow', 'P6': 'unreadable'})
+                         {'camera': 'still', 'P1': 'reference', 'P2': 'outside', 'P3': 'on_plane', 'P4': 'between_planes', 'P5': 'shallow', 'P6': 'unreadable'})
         flipped = swing.read_plane(mirrored(plane_marks()), 5, .1, BOUNDS)
         self.assertEqual({p: r['status'] for p, r in flipped.items()}, {p: r['status'] for p, r in results.items()})
 
@@ -280,10 +284,56 @@ class ReadPlane(unittest.TestCase):
         data['positions']['P6'] = {'status': 'unreadable', 'reason': ''}
         self.rejected(data, 'reason')
 
+    def test_camera_shift_decides_between_still_warning_and_abort(self):
+        limit = swing.CAMERA_ABORT_PCT * CLUB_LENGTH / 100
+        for shift, status in ((0, 'still'), (swing.CAMERA_STILL_PX, 'still'), (swing.CAMERA_STILL_PX + 1, 'suspected_movement'),
+                              (limit - .1, 'suspected_movement'), (limit + .1, 'aborted')):
+            data = plane_marks()
+            data['camera']['shift_px'] = shift
+            self.assertEqual(swing.read_plane(data, 5, .1, BOUNDS)['camera']['status'], status, shift)
+
+    def test_an_aborted_check_needs_no_position_marks(self):
+        data = plane_marks()
+        data['positions'] = {}
+        data['camera'] = {'status': 'obvious_movement', 'reason': 'The camera pans to follow the ball'}
+        self.assertEqual(swing.read_plane(data, 5, .1, BOUNDS)['camera']['reason'], 'The camera pans to follow the ball')
+        data['camera'] = {'feature': 'net frame', 'shift_px': CLUB_LENGTH / 2, 'frames': ['P3', 'P6']}
+        result = swing.read_plane(data, 5, .1, BOUNDS)
+        self.assertEqual(set(result), {'camera'})
+        self.assertIn('net frame shifted', result['camera']['reason'])
+        data['camera']['shift_px'] = 1
+        self.rejected(data, 'positions must contain exactly')
+
+    def test_no_fixed_feature_is_allowed_with_a_warning(self):
+        data = plane_marks()
+        data['camera'] = {'status': 'no_fixed_feature'}
+        results = swing.read_plane(data, 5, .1, BOUNDS)
+        self.assertEqual(results['camera']['status'], 'not_checked')
+        self.assertEqual(results['P2']['status'], 'outside')
+
+    def test_camera_entry_is_checked(self):
+        good = {'feature': 'post', 'shift_px': 1, 'frames': ['P1', 'P10']}
+        for change, message in (({'frames': ['P0', 'P3']}, 'frames'), ({'frames': ['P3', 'P11']}, 'frames'),
+                                ({'frames': ['P6', 'P3']}, 'frames'), ({'frames': ['P3', 'P3']}, 'frames'),
+                                ({'frames': [3, 6]}, 'frames'), ({'frames': 'P3'}, 'frames'),
+                                ({'shift_px': -1}, 'shift_px'), ({'shift_px': True}, 'shift_px'), ({'shift_px': '4'}, 'shift_px'),
+                                ({'feature': ' '}, 'feature'), ({'feature': 'x' * 41}, 'feature'), ({'extra': 1}, 'camera must')):
+            data = plane_marks()
+            data['camera'] = {**good, **change}
+            self.rejected(data, message)
+        for entry in ({}, 'still', {'status': 'still'}, {'status': 'obvious_movement'}, {'status': 'obvious_movement', 'reason': ''},
+                      {'status': 'no_fixed_feature', 'reason': 'x'}):
+            data = plane_marks()
+            data['camera'] = entry
+            self.rejected(data, 'camera')
+
     def test_settings_are_checked(self):
         data = plane_marks()
         data['view'] = 'face_on'
         self.rejected(data, 'down_the_line')
+        data = plane_marks()
+        del data['camera']
+        self.rejected(data, 'Plane marks must contain exactly')
         data = plane_marks()
         del data['address']
         self.rejected(data, 'Plane marks must contain exactly')
@@ -330,6 +380,56 @@ class Commands(unittest.TestCase):
         # The address lines are drawn on every frame, including the unlabelled P7-P10.
         for i in range(1, 11):
             self.assertTrue(self.changed(out, 'plane', f'P{i:02d}.jpg'), i)
+
+    def run_with_camera(self, name, camera, *extra):
+        data = plane_marks()
+        data['camera'] = camera
+        self.plane.write_text(json.dumps(data))
+        out = self.cli('--plane', str(self.plane), '--point-error', '.1', *extra)
+        return out.rename(self.root / name)
+
+    def top_differs(self, first, second, name, height=12):
+        with Image.open(first / 'plane' / name) as a, Image.open(second / 'plane' / name) as b:
+            strip = (0, 0, a.width, height)
+            return ImageChops.difference(a.convert('L').crop(strip), b.convert('L').crop(strip)).getextrema()[1] > 24
+
+    def test_camera_warning_is_on_every_image_and_in_the_manifest(self):
+        still = {'feature': 'post', 'shift_px': 1, 'frames': ['P1', 'P10']}
+        moved = {'feature': 'post', 'shift_px': 3, 'frames': ['P3', 'P6']}
+        for extra in ((), ('--square-grid',)):
+            suffix = '-square' if extra else ''
+            clean = self.run_with_camera('still' + suffix, still, *extra)
+            flagged = self.run_with_camera('moved' + suffix, moved, *extra)
+            unchecked = self.run_with_camera('unchecked' + suffix, {'status': 'no_fixed_feature'}, *extra)
+            self.assertTrue(self.top_differs(clean, flagged, 'P1-P10.jpg'), extra)
+            self.assertTrue(self.top_differs(clean, unchecked, 'P1-P10.jpg'), extra)
+        for i in range(1, 11):
+            self.assertTrue(self.top_differs(clean, flagged, f'P{i:02d}.jpg'), i)
+            self.assertTrue(self.top_differs(clean, unchecked, f'P{i:02d}.jpg'), i)
+        read = lambda out: json.loads((out / 'plane' / 'plane_manifest.json').read_text())['camera']
+        self.assertEqual(read(clean)['status'], 'still')
+        self.assertNotIn('warning', read(clean))
+        self.assertEqual(read(flagged)['status'], 'suspected_movement')
+        self.assertIn('SUSPECTED CAMERA MOVEMENT', read(flagged)['warning'])
+        self.assertIn('P3 to P6', read(flagged)['warning'])
+        self.assertIn('NOT CHECKED', read(unchecked)['warning'])
+        # The clean images never carry the warning.
+        for name in ('P01.jpg', 'P1-P10.jpg'):
+            self.assertEqual((clean / name).read_bytes(), (flagged / name).read_bytes())
+
+    def test_abort_keeps_the_photos_and_clubface_and_writes_only_the_reason(self):
+        data = plane_marks()
+        data['positions'] = {}
+        data['camera'] = {'feature': 'net frame', 'shift_px': CLUB_LENGTH / 2, 'frames': ['P3', 'P6']}
+        self.plane.write_text(json.dumps(data))
+        out = self.cli('--plane', str(self.plane), '--clubface', str(self.annotations), '--point-error', '.1')
+        self.assertTrue((out / 'P1-P10.jpg').exists())
+        self.assertTrue((out / 'clubface' / 'P1-P10.jpg').exists())
+        self.assertEqual([p.name for p in (out / 'plane').iterdir()], ['plane_manifest.json'])
+        saved = json.loads((out / 'plane' / 'plane_manifest.json').read_text())
+        self.assertEqual(saved['status'], 'aborted')
+        self.assertIn('net frame shifted', saved['reason'])
+        self.assertNotIn('positions', saved)
 
     def test_plane_and_clubface_write_separate_folders(self):
         out = self.cli('--plane', str(self.plane), '--clubface', str(self.annotations), '--point-error', '.1')

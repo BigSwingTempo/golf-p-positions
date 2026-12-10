@@ -24,6 +24,11 @@ PLANE_CHECKS={'P2':('clubhead',),'P3':('hosel','butt'),'P4':('hands',),'P5':('ho
 # Labels for a clubhead below or above the shaft plane at P2 and P6, and a shaft pointing beyond the ball at P3 and P5.
 PLANE_SIDES={'P2':('inside','outside'),'P6':('shallow','steep'),'P3':'flat','P5':'shallow'}
 DEFAULT_PLANE_TOLERANCE=5.0
+# Camera movement between P1 and P10. A shift up to CAMERA_STILL_PX source pixels is within reading error. From
+# CAMERA_ABORT_PCT of club length, the same size as the default on-plane band, the shift alone could change a label.
+CAMERA_STILL_PX=2
+CAMERA_ABORT_PCT=5.0
+CAMERA_WARNING_COLOUR='#ffc83d'
 SHAFT_PLANE_COLOUR='#ffffff'
 SHOULDER_PLANE_COLOUR='#e879f9'
 PLANE_COLOURS={'on_plane':'#4ade80','between_planes':'#4ade80','too_close_to_call':'#ffc83d',
@@ -96,8 +101,8 @@ def load_exports(folder, names):
             yield frame.convert('RGB')
 
 
-def build_collage(images, size, tile_width, square, captions=None):
-    """Lay out ten frames in two columns, drawing any caption on its finished tile."""
+def build_collage(images, size, tile_width, square, captions=None, notice=None):
+    """Lay out ten frames in two columns, drawing any caption and notice on its finished tile."""
     th=tile_width if square else round(tile_width*size[1]/size[0])
     gutter=6
     grid=Image.new('RGB',(2*tile_width+gutter,5*th+4*gutter),'#121212')
@@ -109,6 +114,8 @@ def build_collage(images, size, tile_width, square, captions=None):
         tile=tile.resize((tile_width,th),Image.Resampling.LANCZOS)
         if captions and captions[i]:
             draw_caption(tile,*captions[i])
+        if notice:
+            draw_caption(tile,*notice,top=True,indent=round(tile_width*.25)) # Clear of the P label.
         x,y=i%2*(tile_width+gutter),i//2*(th+gutter)
         grid.paste(tile,(x,y))
         d.text((x+round(tile_width*.03),y+round(tile_width*.02)),f'P{i+1}',font=font(max(16,round(tile_width*.07))),fill='white',stroke_width=2,stroke_fill='#121212')
@@ -316,19 +323,19 @@ def caption_for(result, tolerance):
     return f'Clubface: {headline}',STATUS_COLOURS[status],detail
 
 
-def draw_caption(im, headline, colour, detail):
-    """Draw a two-line band across the bottom of the image, shrinking the text until it fits."""
+def draw_caption(im, headline, colour, detail, top=False, indent=0):
+    """Draw a two-line band across the bottom or top of the image, shrinking the text until it fits."""
     pad=round(im.width*.02)
     size=max(14,round(im.width*.04))
     d=ImageDraw.Draw(im)
-    while size>10 and max(d.textlength(headline,font=font(size)),d.textlength(detail,font=font(round(size*.68))))>im.width-2*pad:
+    while size>10 and max(d.textlength(headline,font=font(size)),d.textlength(detail,font=font(round(size*.68))))>im.width-2*pad-indent:
         size-=1
     small=round(size*.68)
     height=round(size*1.25+small*1.25+pad*1.4)
-    box=(0,im.height-height,im.width,im.height)
+    box=(0,0,im.width,height) if top else (0,im.height-height,im.width,im.height)
     im.paste(Image.blend(im.crop(box),Image.new('RGB',(im.width,height),'#101418'),.78),box)
-    d.text((pad,box[1]+round(pad*.6)),headline,font=font(size),fill=colour)
-    d.text((pad,box[1]+round(pad*.6+size*1.25)),detail,font=font(small),fill='#e8e8e8')
+    d.text((pad+indent,box[1]+round(pad*.6)),headline,font=font(size),fill=colour)
+    d.text((pad+indent,box[1]+round(pad*.6+size*1.25)),detail,font=font(small),fill='#e8e8e8')
 
 
 def stamp(im, colour, shapes, ss=3):
@@ -391,7 +398,7 @@ def load_clubface(path, tolerance, point_error, bounds):
     return read_annotations(data,tolerance,point_error,bounds)
 
 
-def write_annotated(exports, folder, draw, captions, size, tile_width, square, manifest):
+def write_annotated(exports, folder, draw, captions, size, tile_width, square, manifest, notice=None):
     """Write annotated copies of the ten images and the collage to a subfolder, leaving the clean images untouched."""
     out=exports/folder
     out.mkdir()
@@ -404,8 +411,10 @@ def write_annotated(exports, folder, draw, captions, size, tile_width, square, m
     for name,im,caption in zip(names,drawn(),captions):
         if caption:
             draw_caption(im,*caption)
+        if notice:
+            draw_caption(im,*notice,top=True)
         im.save(out/name,quality=97,subsampling=0,optimize=True)
-    grid=build_collage(drawn(),size,tile_width,square,captions)
+    grid=build_collage(drawn(),size,tile_width,square,captions,notice)
     grid.save(out/'P1-P10.jpg',quality=95,subsampling=0,optimize=True)
     (out/f'{folder}_manifest.json').write_text(json.dumps(manifest,indent=2))
     summary=', '.join(f"{k} {manifest['positions'][k]['status']}" for k in keys if k in manifest['positions'])
@@ -501,9 +510,43 @@ def plane_check(position, points, address, tolerance, point_error):
             'uncertainty_fraction':round(error,2),'toes_to_ball_pct':round(span,1),'ground_point':[round(v,1) for v in point]}
 
 
+def read_camera(entry, club_length):
+    """Decide from the agent's camera check whether to trust, flag or abort the plane analysis."""
+    if isinstance(entry,dict) and entry.get('status')=='no_fixed_feature' and set(entry)=={'status'}:
+        return {'status':'not_checked','headline':'CAMERA MOVEMENT NOT CHECKED: nothing fixed in view',
+                'detail':'Results assume the camera stayed still'}
+    if isinstance(entry,dict) and entry.get('status')=='obvious_movement':
+        if set(entry)!={'status','reason'} or not isinstance(entry['reason'],str) or not entry['reason'].strip():
+            raise SystemExit('camera: obvious_movement needs only status and a reason.')
+        return {'status':'aborted','reason':entry['reason'].strip()}
+    if not isinstance(entry,dict) or set(entry)!={'feature','shift_px','frames'}:
+        raise SystemExit('camera must contain feature, shift_px and frames, or status "no_fixed_feature", '
+                         'or status "obvious_movement" and a reason.')
+    feature,shift,frames=entry['feature'],entry['shift_px'],entry['frames']
+    if not isinstance(feature,str) or not 1<=len(feature.strip())<=40:
+        raise SystemExit('camera: feature must name what was compared, in at most 40 characters.')
+    if type(shift) not in (int,float) or not 0<=shift<math.inf:
+        raise SystemExit('camera: shift_px must be a number of source pixels, 0 or more.')
+    positions=[f'P{i}' for i in range(1,11)]
+    # Only the swing counts: setting up or picking up the camera falls outside P1 to P10.
+    if (not isinstance(frames,list) or len(frames)!=2 or not all(isinstance(f,str) and f in positions for f in frames)
+            or positions.index(frames[0])>=positions.index(frames[1])):
+        raise SystemExit('camera: frames must be two positions from P1 to P10, earlier one first.')
+    feature=feature.strip()
+    pct=round(100*shift/club_length,1)
+    camera={'feature':feature,'shift_px':shift,'shift_pct':pct,'frames':frames}
+    if shift<=CAMERA_STILL_PX:
+        return {'status':'still',**camera}
+    if pct>=CAMERA_ABORT_PCT:
+        return {'status':'aborted',**camera,'reason':f'The {feature} shifted about {shift:g} px between {frames[0]} and {frames[1]}, '
+                f'{pct:g}% of the club length (the limit is {CAMERA_ABORT_PCT:g}%).'}
+    return {'status':'suspected_movement',**camera,'headline':'SUSPECTED CAMERA MOVEMENT: results may not be accurate',
+            'detail':f'{feature} shifted about {shift:g} px, {frames[0]} to {frames[1]}'}
+
+
 def read_plane(data, tolerance, point_error, bounds):
     """Validate the agent's plane marks and calculate a result for each position that gets one."""
-    read_settings(data,('handedness','view','address','positions'),'Plane marks')
+    read_settings(data,('handedness','view','address','camera','positions'),'Plane marks')
     entry=data['address']
     if not isinstance(entry,dict) or set(entry)!=set(ADDRESS_POINTS):
         raise SystemExit(f'address must contain exactly {", ".join(ADDRESS_POINTS)}.')
@@ -520,11 +563,14 @@ def read_plane(data, tolerance, point_error, bounds):
         raise SystemExit('P1: the toes lie on the shaft plane line; check the points.')
     if offset(neck,ball,butt,toes)<=3*point_error:
         raise SystemExit('P1: the base of the neck must be above the shaft plane line, away from the toes.')
+    camera=read_camera(data['camera'],math.dist(ball,butt))
+    if camera['status']=='aborted':
+        return {'camera':camera} # No position marks are needed, so an agent can stop here.
     marks=data['positions']
     if not isinstance(marks,dict) or set(marks)!=set(PLANE_CHECKS):
         raise SystemExit(f'positions must contain exactly {", ".join(PLANE_CHECKS)}. '
                          'P1 is marked under address, and P7-P10 show the lines without a label.')
-    results={'P1':{'status':'reference','club_length_px':round(math.dist(ball,butt),1),'address_points':address}}
+    results={'camera':camera,'P1':{'status':'reference','club_length_px':round(math.dist(ball,butt),1),'address_points':address}}
     for position,keys in PLANE_CHECKS.items():
         item=marks[position]
         results[position]=read_unreadable(item,position)
@@ -623,6 +669,18 @@ def load_plane(path, tolerance, point_error, bounds):
 
 
 def write_plane(exports, results, crop, scale, size, tile_width, square, tolerance, point_error):
+    results=dict(results)
+    camera=results.pop('camera')
+    if camera['status']=='aborted':
+        (exports/'plane').mkdir()
+        (exports/'plane'/'plane_manifest.json').write_text(json.dumps({'status':'aborted','reason':camera['reason'],'camera':camera},indent=2))
+        print(f"Plane analysis aborted: {camera['reason'].rstrip('.')}. No plane images were written.")
+        return
+    notice=None
+    if 'headline' in camera:
+        headline,detail=camera.pop('headline'),camera.pop('detail')
+        notice=headline,CAMERA_WARNING_COLOUR,detail
+        camera['warning']=f'{headline}. {detail}.'
     to_image=lambda point:((point[0]-crop[0])*scale,(point[1]-crop[1])*scale)
     address=results['P1']['address_points']
     captions=[plane_caption(results.get(f'P{i}',{}),tolerance) for i in range(1,11)]
@@ -631,7 +689,9 @@ def write_plane(exports, results, crop, scale, size, tile_width, square, toleran
         'units':'percent of the club length at address (ball to butt end) in the image',
         'offset_sign':'positive is above the line, away from the toes',
         'ground_fraction':'where the extended shaft meets the ground line: 0 at the toes, 1 at the ball',
-        'plane_tolerance_pct':tolerance,'point_error_px':point_error,'positions':results})
+        'plane_tolerance_pct':tolerance,'point_error_px':point_error,'camera':camera,'positions':results},notice)
+    if notice:
+        print(f"Warning: {camera['warning']}")
 
 
 def main():

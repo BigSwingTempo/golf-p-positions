@@ -1,6 +1,6 @@
 ---
 name: golf-p-positions
-description: Extract the ten golf swing checkpoints P1–P10 from a user-provided swing video, using numbered contact sheets and multimodal visual reasoning, then export consistent, sharpened, upscaled stills and a labeled swing collage. Can also draw a clubface check (open, neutral or closed) or swing-plane lines with on-plane labels on down-the-line footage, only when explicitly requested. Use for requests to extract or share golf swing positions, not for general swing coaching or generated swing imagery.
+description: Extract the ten golf swing checkpoints P1–P10 from a user-provided swing video, using numbered contact sheets and multimodal visual reasoning, then export consistent, sharpened, upscaled stills and a labeled swing collage. Can also draw a clubface check (open, neutral or closed) or swing-plane lines with on-plane labels on down-the-line footage, only when explicitly requested and confirmed after a warning about its limitations. Use for requests to extract or share golf swing positions, not for general swing coaching or generated swing imagery.
 ---
 
 # Golf P-position extraction
@@ -19,6 +19,20 @@ Use the installed or attached skill files when available. In ordinary chat, do n
 - https://raw.githubusercontent.com/BigSwingTempo/golf-p-positions/main/skills/golf-p-positions/scripts/swing.py
 
 Review the complete source and transfer the inspected Python script into the execution environment verbatim; do not write a substitute implementation. If retrieval is incomplete or the necessary video, dependencies, execution or visual inspection are unavailable, report the specific blocker. A failure to access an optional delivery tool must not stop processing when other suitable tools work. Check capabilities as needed; use any available code execution and actual image inspection for steps 1–4, independent of user-visible rendering.
+
+## Optional checks: warn and confirm first
+
+When the user asks for the clubface check or the swing-plane check, at any point in the conversation, your next response must be the warning below. Send it before you decode the video, mark points or do any other work on the request. Leave out the clubface or swing-plane line if they did not ask for that check, then stop and wait for their reply. The request is not confirmation, even if it names the flags or comes from a prepared prompt.
+
+> Before I start, please note these limitations:
+>
+> - **Clubface check:** this may only work on videos of the highest quality with a high frame rate. On other footage, positions are likely to come back as unreadable or too close to call.
+> - **Swing-plane check:** this is only reliable if the camera stays still from address to finish. Setting up or picking up the camera outside the swing doesn't matter. If I suspect small movement, you still get results, with a warning on the images. If the movement is large or obvious, I will stop the plane analysis and explain why. If nothing fixed is visible to compare, such as when hitting into a plain screen or net, you still get results, with a warning that I couldn't check.
+> - **Footage and results:** this needs down-the-line footage, and the results are 2D visual checks, not true 3D measurements or coaching advice.
+>
+> Do you want to proceed?
+
+Run a check only after a clear yes to it, and ask only once per check for each video. If the user accepts one check, run only that one. If they decline or their answer is unclear, do not run the check, and carry on with anything else they asked for, such as the standard photos.
 
 ## 1. Decode and index
 
@@ -71,7 +85,7 @@ Open the final collage and inspect every position for ordering, consistent crop,
 
 ### Optional clubface check (`--clubface`)
 
-**This is off by default.** A standard run produces only the ten images, the collage and the selection manifest. Do not mark points, run this check or offer a verdict unless the user explicitly asks for `--clubface`, clubface lines or an open/closed check. It adds a separate `clubface` folder inside the output directory and does not change the clean images. It supports down-the-line footage only: if the clip is from another angle, tell the user and skip it.
+**This is off by default.** A standard run produces only the ten images, the collage and the selection manifest. Do not mark points, run this check or offer a verdict unless the user explicitly asks for `--clubface`, clubface lines or an open/closed check, and then says yes to the [warning](#optional-checks-warn-and-confirm-first). It adds a separate `clubface` folder inside the output directory and does not change the clean images. It supports down-the-line footage only: if the clip is from another angle, tell the user and skip it.
 
 The result is a 2D image angle compared with a body line, not a true 3D clubface angle. You mark points; the script calculates every angle and label. Never state or change a verdict yourself, and never adjust points to reach a particular result.
 
@@ -122,9 +136,25 @@ python scripts/swing.py export /path/to/workdir /path/to/workdir/selections.json
 
 ### Optional swing-plane check (`--plane`)
 
-**This is off by default.** Do not mark points, run this check or offer a verdict unless the user explicitly asks for `--plane`, plane lines or an on-plane check. It adds a separate `plane` folder and does not change the clean images or the `clubface` folder; both flags can be used together. It supports down-the-line footage only.
+**This is off by default.** Do not mark points, run this check or offer a verdict unless the user explicitly asks for `--plane`, plane lines or an on-plane check, and then says yes to the [warning](#optional-checks-warn-and-confirm-first). It adds a separate `plane` folder and does not change the clean images or the `clubface` folder; both flags can be used together. It supports down-the-line footage only.
 
-**The camera must not move.** Two lines are fixed from address in source pixels and drawn on all ten frames, so they only mean something if the camera is still. Before marking, compare a fixed background feature (a tree, a post, a horizon edge) across P1, P4 and P10. If it shifts by more than a couple of source pixels, tell the user and skip this check. The lines show the plane edge-on only when the camera is behind the ball on the target line, at about hand height; a camera behind the hands or low to the ground shifts points closer to the camera, most of all the clubhead at P2 and P6. Mention the camera position when you report.
+**The camera should not move during the swing.** Two lines are fixed from address in source pixels and drawn on all ten frames, so they only mean something if the camera is still. Only the swing counts: check the selected P1 to P10 frames, and ignore any camera handling before P1 or after P10, such as setting the camera up or picking it back up.
+
+Before marking the swing, mark the address points and compare a fixed feature (a tree, a post, a horizon edge, or indoors a net frame, screen edge, mat edge or floor line) across all ten selected frames. Do not use anything that can move, such as a net or screen reacting to the ball. Record what you find as `camera` in `plane.json`, and let the script decide the outcome:
+
+| `camera` entry | Use it when | Outcome |
+|---|---|---|
+| `{"feature": "net frame", "shift_px": 6, "frames": ["P3", "P6"]}` | A fixed feature is visible. Give its largest shift in source pixels, 0 if none, and the two positions it is furthest apart between, earlier one first | Up to 2 px: no warning. Above that: a warning. From 5% of club length: aborted |
+| `{"status": "no_fixed_feature"}` | Nothing fixed is visible, such as a plain screen or net filling the background | A warning that movement could not be checked |
+| `{"status": "obvious_movement", "reason": "The camera pans to follow the ball"}` | The camera clearly moves during the swing but the shift cannot be measured, such as a pan, a zoom, hand-held shake or the feature leaving the frame | Aborted |
+
+If the movement looks large or obvious, you can write `"positions": {}` rather than marking P2–P6. If the script does not abort, it stops with nothing written and asks for the marks.
+
+**A warning** appears on every image and collage tile in the `plane` folder, and as `camera.warning` in `plane/plane_manifest.json`. Start the plane report with that text and say the results may not be accurate. Never leave it out or soften it, and never adjust `shift_px` to reach a particular outcome: the script's error range does not include camera movement, so a label can look certain and still be wrong.
+
+**An abort** gives no plane results. The `plane` folder holds only `plane_manifest.json`, with the reason. The standard photos and any clubface check are still written, because they do not depend on a still camera. Tell the user: "I stopped the swing-plane check because the camera moved during the swing: [reason from the manifest]. There are no plane results. Your standard photos and any clubface results are not affected."
+
+The lines show the plane edge-on only when the camera is behind the ball on the target line, at about hand height; a camera behind the hands or low to the ground shifts points closer to the camera, most of all the clubhead at P2 and P6. Mention the camera position when you report.
 
 The result is a 2D position in the image against lines set at address, not a 3D swing plane. You mark points; the script calculates every distance and label. Never state or change a verdict yourself, and never adjust points to reach a particular result. Distances are in percent of the club length at address (ball to butt end, in the image), so they do not depend on resolution.
 
@@ -140,13 +170,14 @@ The result is a 2D position in the image against lines set at address, not a 3D 
 
 Read coordinates with `zoom`, exactly as for the clubface check. If the ball is hidden at address, use the middle of the clubhead's leading edge. If the very end of the grip is hidden in the hands, use a point on the grip's centre line just outside the hands; any two well-separated points on the shaft's centre line define its direction. At P3 and P5, mark the hosel rather than the middle of the clubhead, because the head sits off the shaft line. Mark a position unreadable if a point is hidden or blurred beyond locating it. If an address point cannot be read, skip the whole plane check.
 
-Write `plane.json` with the address points and an entry for each of P2–P6, and no others (numbers are illustrative only):
+Write `plane.json` with the address points, the camera entry and an entry for each of P2–P6, and no others (numbers are illustrative only):
 
 ```json
 {
   "handedness": "right",
   "view": "down_the_line",
   "address": {"ball": [386, 528], "butt": [237, 400], "neck": [245, 272], "toes": [242, 560]},
+  "camera": {"feature": "fence post", "shift_px": 1, "frames": ["P1", "P10"]},
   "positions": {
     "P2": {"clubhead": [280, 385]},
     "P3": {"hosel": [99, 154], "butt": [200, 295]},
@@ -165,7 +196,7 @@ python scripts/swing.py export /path/to/workdir /path/to/workdir/selections.json
 
 `--plane-tolerance` sets the on-plane band for P2, P4 and P6 in percent of club length (default 5). P3 and P5 use the toes and ball as their band. `--point-error` is shared with the clubface check. As there, a label is given only when the whole estimated error range is on one side of a boundary; otherwise the result is too close to call. Settings and results are recorded in `plane/plane_manifest.json`.
 
-**Verify and report.** Open every image in the `plane` folder. Confirm the white line runs up the shaft and the pink line through the base of the neck at P1, that the lines stay put against the background in every frame, and that each mark sits on the clubhead, hands or shaft. Report each result as a 2D visual check with the camera position caveat. Do not present the labels as coaching advice: for example, many good players look shallow at P5.
+**Verify and report.** Open every image in the `plane` folder. Confirm the white line runs up the shaft and the pink line through the base of the neck at P1, that the lines stay put against any fixed feature in every frame, that each mark sits on the clubhead, hands or shaft, and that the camera warning band, if any, does not hide them. If this reveals movement you did not record, correct `camera` in `plane.json` and export again into a new, empty directory. Report each result as a 2D visual check with the camera position caveat. Do not present the labels as coaching advice: for example, many good players look shallow at P5.
 
 ### Mobile ChatGPT delivery (preferred; attempt after validated export)
 

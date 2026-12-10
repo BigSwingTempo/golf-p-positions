@@ -28,6 +28,8 @@ Choose the workflow that matches your AI tool. **You only need one method.** All
 | Claude Code | Copy a setup prompt or install manually | [Method 4](#method-4-claude-code) |
 | Claude Chat (experimental) | Upload a video and copy a prompt | [Method 5](#method-5-claude-chat-experimental) |
 
+Every method can also add an [optional clubface or swing-plane check](#optional-clubface-and-swing-plane-checks) to down-the-line footage, but only if you ask for it and confirm after reading its limitations.
+
 The skill is free and open source. Your chosen AI tool may have its own subscription, usage limits or API charges. Grok Build and Claude Code installation paths are documented below, but their end-to-end swing extraction accuracy and delivery have not yet been independently tested.
 
 ---
@@ -353,6 +355,56 @@ This retrieval workaround is experimental and has not yet passed an independent 
 
 ---
 
+## Optional clubface and swing-plane checks
+
+Once you have the ten photos, you can ask for one or both of these checks. Neither runs unless you ask, and the agent first replies with the limitations below and waits for you to confirm. Each one writes a separate folder of annotated copies, and the standard photos stay unchanged:
+
+| Check | What it draws | Labels |
+|---|---|---|
+| Clubface | A line along the clubface and a body reference line at P2, P4 and P6 | Open, neutral, closed or too close to call |
+| Swing plane | The shaft plane and shoulder plane from address, on all ten frames | P2 outside/inside, P3 and P5 steep/on plane/flat or shallow, P4 between the planes or not, P6 steep/shallow |
+
+```
+output/
+├── P01.jpg … P10.jpg, P1-P10.jpg, selection_manifest.json
+├── clubface/   annotated copies and clubface_manifest.json
+└── plane/      annotated copies and plane_manifest.json
+```
+
+### Limitations to accept first
+
+- **Clubface:** may only work on videos of the highest quality with a high frame rate. On other footage, positions are likely to come back as unreadable or too close to call.
+- **Swing plane:** only reliable if the camera stays still from address to finish. Setting up or picking up the camera outside the swing doesn't count. The agent compares something fixed in the frame across the ten positions:
+  - **Small movement:** you still get results, with a warning on every image and in the manifest that they may not be accurate.
+  - **Large or obvious movement:** a shift of 5% of the club length or more, or something like a pan, stops the plane analysis, and the agent tells you why. The standard photos and the clubface check are not affected.
+  - **Nothing fixed in view:** if you're hitting into a plain screen or net, you still get results, with a warning that movement could not be checked.
+
+### Filming for the checks
+
+- **Down the line only:** film from behind the golfer, looking towards the target. Face-on clips are not supported.
+- **Tripod:** the plane lines are fixed from the address frame, so a moving camera makes them unreliable. Indoors, keeping a net frame, mat edge or floor line in shot lets it run this check.
+- **Behind the ball, at about hand height:** from here the swing plane shows as a straight line. A camera behind the hands or near the ground shifts the clubhead most at P2 and P6.
+- **The highest quality and frame rate your camera offers:** this matters most for the clubface check, because the clubhead is small and blurs easily. Blurred or hidden positions are reported as not readable rather than guessed.
+
+### How to ask
+
+Paste this into the same conversation after the ten photos have been exported, keeping only the checks you want. The agent will reply with the limitations and start only after you say yes:
+
+```text
+Using the golf-p-positions skill and the frames you already selected, also run
+the optional clubface check (--clubface) and the optional swing-plane check
+(--plane). Follow SKILL.md: first tell me the limitations of each check and wait
+for me to confirm. Then check this is down-the-line footage, warn me or stop
+as SKILL.md says if the camera moves during the swing, read every point from the zoom
+grid, and mark a position unreadable rather than guess. Export into a new, empty
+output folder, open every annotated image to check the lines, and report each
+result as a 2D visual check, including any camera-position caveats.
+```
+
+The agent marks points on the frames and the script calculates every angle, distance and label. A label is given only when the whole estimated error range is on one side of a boundary; otherwise the result is "too close to call". These are 2D visual checks, not true 3D measurements or coaching advice: see [Limitations](#limitations).
+
+---
+
 ## Advanced: Run the scripts manually
 
 From the repository root:
@@ -394,7 +446,7 @@ The neutral band defaults to ±3° and can be changed by adding `--neutral-toler
 
 ### Optional swing-plane check (down-the-line footage)
 
-Also off by default. Mark four points at address (ball, butt end of the grip, base of the neck and the toes) plus a few points at P2–P6 in `plane.json` (see [SKILL.md](skills/golf-p-positions/SKILL.md#optional-swing-plane-check---plane) for the format), then export with `--plane` into a new, empty folder. The annotated copies go in `output/plane/`, separate from any `clubface` folder:
+Also off by default. Mark four points at address (ball, butt end of the grip, base of the neck and the toes), record a camera movement check, and mark a few points at P2–P6 in `plane.json` (see [SKILL.md](skills/golf-p-positions/SKILL.md#optional-swing-plane-check---plane) for the format), then export with `--plane` into a new, empty folder. The annotated copies go in `output/plane/`, separate from any `clubface` folder:
 
 ```sh
 python skills/golf-p-positions/scripts/swing.py export work work/selections.json output --plane work/plane.json
@@ -411,6 +463,18 @@ The shaft plane (ball through the butt end) and shoulder plane (ball through the
 | P7–P10 | None | Lines only |
 
 The shaft is far longer in the image than the clubhead, so these marks are much less sensitive to pixel error than the clubface check. The camera must be on a tripod: the lines are fixed in pixels from address. They show the plane edge-on only from behind the ball, on the target line, at about hand height. From elsewhere, points nearer the camera shift, the clubhead at P2 and P6 most of all. `--plane-tolerance` sets the on-plane band in percent of club length (default 5).
+
+The script does not detect camera movement itself. It uses the shift you record between P1 and P10: up to 2 source pixels passes, more adds a warning to every plane image and the manifest, and 5% of the club length or more aborts the plane analysis, leaving only `plane/plane_manifest.json` with the reason.
+
+### Running both checks
+
+Both checks can run in one export. `--point-error` sets the assumed marking precision in source pixels for both (default 1); raise it for blurry clips to see whether a label still holds:
+
+```sh
+python skills/golf-p-positions/scripts/swing.py export work work/selections.json output --clubface work/annotations.json --plane work/plane.json
+```
+
+If any mark in either file is invalid, the export stops before writing anything.
 
 ### Run the tests
 
@@ -439,7 +503,7 @@ The optional viewpoint-normalization experiment shown in the diagram is **not in
 - `P1-P10.jpg` — labeled two-column, five-row collage
 - `selection_manifest.json` — frame indices, timestamps when available, and output dimensions
 
-Only if you add `--clubface`, a `clubface` folder is also created, with annotated copies of all eleven images and `clubface_manifest.json`, which records each position's result and the settings used. Likewise `--plane` creates a `plane` folder with `plane_manifest.json`.
+Only if you add `--clubface`, a `clubface` folder is also created, with annotated copies of all eleven images and `clubface_manifest.json`, which records each position's result and the settings used. Likewise, only `--plane` creates a `plane` folder, with annotated copies and `plane_manifest.json`, or just the manifest if the camera check aborts the analysis. With both flags, the two folders sit side by side in the output directory.
 
 ## Limitations
 
@@ -447,7 +511,7 @@ Only if you add `--clubface`, a `clubface` folder is also created, with annotate
 - It does not automatically trim a long recording or distinguish practice swings. Trim the recording to a single swing first.
 - Upscaling increases pixel count, not the original captured detail.
 - The clubface check is a 2D visual comparison from hand-marked points, not a true 3D face angle or a coaching verdict. Its error estimate covers marking precision only, so a misplaced point can still give a confident, wrong result. P3 and P5 are not measured because, when the shaft lies nearly flat to the camera, turning the face barely moves the line in the image and the direction can reverse. It has not been validated against a launch monitor or motion capture.
-- The swing-plane check is likewise a 2D comparison from hand-marked points against lines fixed at address. It needs a stationary camera and is sensitive to camera position, especially for the clubhead at P2 and P6. It has not been validated against motion capture.
+- The swing-plane check is likewise a 2D comparison from hand-marked points against lines fixed at address. It relies on a marked comparison of one fixed feature rather than automatic movement detection, and is sensitive to camera position, especially for the clubhead at P2 and P6. It has not been validated against motion capture.
 - This preserves the captured camera angle; it does not perform 3D reconstruction or viewpoint correction.
 - The tall collage may be cropped in X's timeline preview. Open the image to view the complete sequence.
 - Use videos you have permission to process and share. The example images are extracted frames; the original source video is not included.
